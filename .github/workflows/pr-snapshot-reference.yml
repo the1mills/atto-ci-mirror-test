@@ -1,0 +1,28 @@
+name: carrier pr-snapshot-reference.yml 2cf103ac41e72dabbd09a2ca2c7d5712931d2eef
+on: [push]
+permissions:
+  contents: read
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: atto-lang/atto-index.rs
+          ref: 2cf103ac41e72dabbd09a2ca2c7d5712931d2eef
+          persist-credentials: false
+      - name: Verify pinned source tree
+        run: |
+          test "$(git rev-parse HEAD)" = 2cf103ac41e72dabbd09a2ca2c7d5712931d2eef
+          test "$(git rev-parse 'HEAD^{tree}')" = 06144adea1605d815647fee65b195b0103f61328
+          echo "source atto-lang/atto-index.rs commit 2cf103ac41e72dabbd09a2ca2c7d5712931d2eef tree 06144adea1605d815647fee65b195b0103f61328 blobs $(git ls-tree -r HEAD | wc -l)"
+      - run: git --version && python3 --version
+      - run: python3 -m unittest discover -s tools -p test_pr_snapshot.py -v
+      - run: PYTHONPATH=tools python3 -m unittest test_pr_bind.BindingTests test_pr_resolution test_git_admission -v
+      - run: node proofs/pr-four-revision-impact-model.mjs
+      - run: python3 -B formal/pr_input_budget_model.py
+      - run: PYTHONPATH=tools python3 -B -m unittest test_pr_priority_request -v
+      - run: PYTHONPATH=tools python3 -B -O -m unittest test_pr_priority_request -v
+      - run: python3 -B formal/pr_watchdog_model.py
+      - run: python3 -B formal/candidate_publication_model.py
+      - run: python3 -B -O formal/candidate_publication_model.py

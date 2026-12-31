@@ -1,0 +1,25 @@
+name: carrier web-workbench.yml 2cf103ac41e72dabbd09a2ca2c7d5712931d2eef
+on: [push]
+permissions:
+  contents: read
+jobs:
+  workbench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: atto-lang/atto-index.rs
+          ref: 2cf103ac41e72dabbd09a2ca2c7d5712931d2eef
+          persist-credentials: false
+      - name: Verify pinned source tree
+        run: |
+          test "$(git rev-parse HEAD)" = 2cf103ac41e72dabbd09a2ca2c7d5712931d2eef
+          test "$(git rev-parse 'HEAD^{tree}')" = 06144adea1605d815647fee65b195b0103f61328
+          echo "source atto-lang/atto-index.rs commit 2cf103ac41e72dabbd09a2ca2c7d5712931d2eef tree 06144adea1605d815647fee65b195b0103f61328 blobs $(git ls-tree -r HEAD | wc -l)"
+      - name: Toolchain and model evidence
+        run: rustc --version && cargo --version && node web/formal/host_model.mjs
+      - name: Compile and test web host
+        run: cargo test --manifest-path web/Cargo.toml
+      - name: Build web executable
+        run: cargo build --manifest-path web/Cargo.toml --release

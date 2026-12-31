@@ -1,0 +1,39 @@
+name: carrier proof-receipts.yml 2cf103ac41e72dabbd09a2ca2c7d5712931d2eef
+on: [push]
+permissions:
+  contents: read
+jobs:
+  proof-receipts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: atto-lang/atto-index.rs
+          ref: 2cf103ac41e72dabbd09a2ca2c7d5712931d2eef
+          persist-credentials: false
+      - name: Verify pinned source tree
+        run: |
+          test "$(git rev-parse HEAD)" = 2cf103ac41e72dabbd09a2ca2c7d5712931d2eef
+          test "$(git rev-parse 'HEAD^{tree}')" = 06144adea1605d815647fee65b195b0103f61328
+          echo "source atto-lang/atto-index.rs commit 2cf103ac41e72dabbd09a2ca2c7d5712931d2eef tree 06144adea1605d815647fee65b195b0103f61328 blobs $(git ls-tree -r HEAD | wc -l)"
+      - name: Execute exact-head schema and Rust pilot
+        env:
+          EXPECTED_HEAD: 2cf103ac41e72dabbd09a2ca2c7d5712931d2eef
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          python3 -B formal/proof_receipt_storage_model.py
+          python3 -B -O formal/proof_receipt_storage_model.py
+          python3 -B formal/proof_impact_model.py
+          python3 -B -O formal/proof_impact_model.py
+          sudo apt-get update
+          sudo apt-get install -y z3
+          z3 --version
+          timeout 60s z3 -smt2 formal/proof_freshness_laws.smt2 > "$RUNNER_TEMP/proof-freshness-results"
+          printf '%s\n' sat unsat unsat unsat unsat unsat unsat unsat sat sat sat | diff - "$RUNNER_TEMP/proof-freshness-results"
+          cat "$RUNNER_TEMP/proof-freshness-results"
+          timeout 60s z3 -smt2 formal/proof_impact_binding.smt2 > "$RUNNER_TEMP/proof-impact-results"
+          printf '%s\n' sat unsat unsat unsat unsat sat sat sat | diff - "$RUNNER_TEMP/proof-impact-results"
+          cat "$RUNNER_TEMP/proof-impact-results"
+          cargo test --locked --lib proof_receipts::tests:: -- --nocapture
