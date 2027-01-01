@@ -3,38 +3,6 @@ on: push
 permissions:
   contents: read
 jobs:
-  cl:
-    name: cl-${{ matrix.part }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix: {part: [0, 1, 2, 3, units, guests]}
-    steps:
-      - env: {SHA: d1316713e338741543cfe4810f25691b62d49e67}
-        run: |
-          git init -q src && cd src
-          git fetch -q --depth 1 https://github.com/atto-lang/atto-source.cranelift.git $SHA
-          git checkout -q --detach FETCH_HEAD; test "$(git rev-parse HEAD)" = $SHA
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libsqlite3-dev
-      - working-directory: src
-        env: {PART: "${{ matrix.part }}"}
-        run: |
-          L=$RUNNER_TEMP/log; rc=0
-          case $PART in
-          units) cargo test --locked --no-fail-fast --lib --bins --examples >$L 2>&1 || rc=$?;;
-          guests)
-            cargo build --locked --bin orescranelift >$L 2>&1 || rc=$?
-            N=$RUNNER_TEMP/native; git init -q $N; git -C $N fetch -q --depth=1 https://github.com/atto-lang/atto-source.llvm.git efd562aeb2843d3591554ad9515d4a80dda7719a; git -C $N checkout -q FETCH_HEAD -- src/main/cpp/oreslang/runtime; runtime=$N/src/main/cpp/oreslang/runtime
-            for t in identity named_arguments; do python3 tests/native_nominal_$t.py $([ $t = named_arguments ] && echo --backend cranelift) --compiler target/debug/orescranelift --runtime "$runtime" >>$L 2>&1 && echo "OBS guest $t ok" || { rc=1; echo "OBS guest $t FAILED"; }; done
-            node --test tests/*.test.mjs >$L.n 2>&1 || true; grep -E "^. (tests|pass|fail) " $L.n | sed 's/^/OBS node /'; grep -E "^not ok|^✖" $L.n | sort -u | sed 's/^/OBS /' | head -40
-            tail -20 $L | sed 's/^/OBS /';;
-          *) T=$(ls tests/*.rs | xargs -n1 basename | sed 's/\.rs$//' | sort | awk "NR%4==$PART{print \"--test \" \$0}"); cargo test --locked --no-fail-fast $T >$L 2>&1 || rc=$?;;
-          esac
-          echo "OBS exit=$rc groups=$(grep -c '^test result: ok' $L || true) passed=$(grep -cE '^test .* ok$' $L || true)"
-          grep -E '^test .* FAILED|^error' $L | sort -u | sed 's/^/OBS /' | head -80
-          grep -A8 -E '^---- .* stdout ----' $L | cut -c1-300 | head -200
-          exit $rc
   llvm:
     name: llvm-${{ matrix.side }}-${{ matrix.part }}
     runs-on: ubuntu-24.04
@@ -42,10 +10,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        side: [new, base]
-        part: [1, 2, 3, 4, 5, 6, 7, 8, nominal, root, node]
+        side: [new]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, node]
     env:
-      SHA: ${{ matrix.side == 'new' && 'fce0317fdbe72a2950fc302032b93361fb08e402' || '8e07df42e78fba64eb048cf757445a31b3b4b19c' }}
+      SHA: ${{ matrix.side == 'new' && '3da8122a9ebba3644988ea5c8b1cc6abb0ec7b89' || '8e07df42e78fba64eb048cf757445a31b3b4b19c' }}
       PART: ${{ matrix.part }}
     steps:
       - run: |
@@ -82,20 +50,28 @@ jobs:
           grep -A8 -E '^---- .* stdout ----' $L | cut -c1-300 | head -200
           exit $rc
   jvm:
-    name: graal-refuse-${{ matrix.part }}
+    name: ${{ matrix.what }}-${{ matrix.part }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      matrix: {part: [0, 1, 2, 3]}
+      matrix:
+        include:
+          - {what: graal-refuse, repo: graal, sha: 8e6426e1922f0a6e748d2d275c2301e9f141eb69, part: 0}
+          - {what: graal-refuse, repo: graal, sha: 8e6426e1922f0a6e748d2d275c2301e9f141eb69, part: 1}
+          - {what: graal-refuse, repo: graal, sha: 8e6426e1922f0a6e748d2d275c2301e9f141eb69, part: 2}
+          - {what: graal-refuse, repo: graal, sha: 8e6426e1922f0a6e748d2d275c2301e9f141eb69, part: 3}
+          - {what: java-refuse, repo: java, sha: ac7f6a87bd7834367ab0cbbd7f9e0aad77dd86e8, part: 0}
+          - {what: java-refuse, repo: java, sha: ac7f6a87bd7834367ab0cbbd7f9e0aad77dd86e8, part: 3}
+          - {what: java-rebind, repo: java, sha: c73573017d518496ddc212bbbce66024e53d6364, part: 2}
     steps:
     - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
       with: {version: '25.3', java-version: '25', distribution: graalvm}
-    - env: {SHA: b40e92cb9d2a04a706cc74e57a7d96c195e0f29f}
+    - env: {SHA: "${{ matrix.sha }}", REPO: "${{ matrix.repo }}"}
       run: |
         sudo apt-get update -qq && sudo apt-get install -y -qq z3 >/dev/null
         git init -q src && cd src
-        git fetch -q --depth 1 https://github.com/atto-lang/atto-source.graal.git $SHA
+        git fetch -q --depth 1 https://github.com/atto-lang/atto-source.$REPO.git $SHA
         git checkout -q --detach FETCH_HEAD; test "$(git rev-parse HEAD)" = "$SHA"
     - working-directory: src
       env: {PART: "${{ matrix.part }}"}
