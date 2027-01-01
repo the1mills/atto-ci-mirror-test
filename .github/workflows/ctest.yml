@@ -1,0 +1,34 @@
+name: carrier request cost ctest 4464c81
+on: push
+permissions:
+  contents: read
+jobs:
+  ctest:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { what: main, sha: 983e179239136bfa96eba35dafaf0c0839d87edf }
+          - { what: speed, sha: 4464c812152a453adb26b098e1b32d1cd1f54c44 }
+          - { what: combined, sha: 0ceef12d7fbf53f3810ec92b22c901b77b2c63e9 }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults: { run: { shell: bash } }
+    steps:
+      - name: Fetch
+        run: |
+          sudo mkdir -p /w && sudo chown "$USER" /w && git init -q /w/c && cd /w/c
+          git fetch -q --depth 1 https://github.com/atto-lang/atto-source.llvm.git ${{ matrix.sha }} && git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = ${{ matrix.sha }}; sudo apt-get update -qq && sudo apt-get install -y -qq clang llvm llvm-dev lld ninja-build
+      - name: Build everything that builds
+        run: |
+          cd /w/c; (cd nominal-compiler && cargo build --release --locked 2>&1 | tail -2)
+          cmake -S . -B /w/b -G Ninja -DCMAKE_BUILD_TYPE=Release >/w/cfg 2>&1 || { tail -40 /w/cfg; exit 1; }
+          timeout 2400 ninja -C /w/b -k 0 >/w/build 2>&1; echo "build exit $?"; grep -E '^FAILED' /w/build | head -20; grep -E 'error:' /w/build | sort | uniq -c | sort -rn | head; true
+      - name: Tests of the changed files
+        run: |
+          cd /w/c; set +e
+          ctest --test-dir /w/b -j2 --timeout 240 --output-on-failure -R 'native_(http|source_http|actor_|string|record|int_array|timer)' >/w/log 2>&1
+          sed -n '/tests passed/,$p' /w/log
+          echo '===== first lines of each failure'
+          grep -nE '^ *[0-9]+/[0-9]+ Test .*(Failed|Not Run|Timeout|Exception)' /w/log | cut -d: -f1 | while read n; do sed -n "${n},$((n+7))p" /w/log | cut -c1-220; done | head -400
