@@ -1,0 +1,53 @@
+name: json hang probe
+on: push
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: full, order: fail, skip: none, flags: "-XX:+PrintCompilation" }
+          - { id: nograph, order: fail, skip: dev.oreslang.GraphCellLinkedGuestTest, flags: "" }
+          - { id: bigcache, order: fail, skip: none, flags: "-XX:ReservedCodeCacheSize=768m" }
+          - { id: nocutoff, order: fail, skip: none, flags: "-XX:PerMethodRecompilationCutoff=-1" }
+          - { id: graphonly, order: graph, skip: none, flags: "-XX:+PrintCompilation" }
+          - { id: alone2cpu, order: alone, skip: none, flags: "-XX:ActiveProcessorCount=2" }
+          - { id: alonexint, order: alone, skip: none, flags: "-Xint" }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false, path: carrier }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false, repository: atto-lang/atto-source.java, ref: 09168f9a71, path: src, fetch-depth: 0 }
+      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+        with: { version: '25.3', java-version: '25', distribution: 'graalvm', github-token: "${{ secrets.GITHUB_TOKEN }}", cache: maven }
+      - name: Build
+        working-directory: src
+        run: |
+          git rev-parse HEAD; mvn -B -ntp -q test-compile dependency:build-classpath -Dmdep.outputFile=/tmp/cp
+          mvn -B -ntp -q dependency:get -Dartifact=org.junit.platform:junit-platform-launcher:1.11.4
+          echo "target/test-classes:target/classes:$(cat /tmp/cp):$HOME/.m2/repository/org/junit/platform/junit-platform-launcher/1.11.4/junit-platform-launcher-1.11.4.jar:/tmp/probe" > /tmp/cpj
+          mkdir -p /tmp/probe; javac -cp "$(cat /tmp/cpj)" -d /tmp/probe ../carrier/probe/Suite.java
+          cp ../carrier/probe/fail.order /tmp/fail.order; echo dev.oreslang.JsonTextObjectGuestTest > /tmp/alone.order
+          (echo dev.oreslang.GraphCellLinkedGuestTest; cat /tmp/alone.order) > /tmp/graph.order
+      - name: Run ${{ matrix.id }}
+        working-directory: src
+        run: |
+          nproc; free -m | head -2; mkdir -p /tmp/out
+          java ${{ matrix.flags }} -Dores.runtime.carriers=native -Dskip=${{ matrix.skip }} -cp "$(cat /tmp/cpj)" Suite /tmp/${{ matrix.order }}.order > /tmp/out/run.log 2>&1 &
+          pid=$!
+          while kill -0 $pid 2>/dev/null && [ ! -f json.start ]; do sleep 1; done
+          for i in 1 2 3 4 5; do sleep 3; [ -f json.done ] && break
+            jcmd $pid Thread.print > /tmp/out/threads$i.txt 2>&1; jcmd $pid Compiler.codecache > /tmp/out/cache$i.txt 2>&1; jcmd $pid Compiler.codelist > /tmp/out/codelist$i.txt 2>&1; jcmd $pid Compiler.queue > /tmp/out/queue$i.txt 2>&1; done
+          wait $pid || true
+          grep -a '@@' /tmp/out/run.log | cut -c1-260; grep -a -i 'codecache\|code cache\|CodeHeap .*full\|compiler has been' /tmp/out/run.log | head
+          cat /tmp/out/cache1.txt || true
+          echo '--- compiled evaluator methods during the test'; grep -c . /tmp/out/codelist1.txt || true; grep -c 'OresEvalRootNode' /tmp/out/codelist1.txt || true
+          echo '--- not compilable / skipped'; grep -a -i 'COMPILE SKIPPED\|not compilable\|made not entrant.*Evaluator' /tmp/out/run.log | sed 's/^ *[0-9]* *[0-9]*//' | sort | uniq -c | sort -rn | head -40
+          echo '--- guest thread'; grep -A12 'resumeSource' /tmp/out/threads1.txt | head -5 || true
+          gzip -9 /tmp/out/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ matrix.id }}", path: /tmp/out }
