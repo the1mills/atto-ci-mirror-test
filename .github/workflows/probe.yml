@@ -11,14 +11,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {what: java-rebind, repo: java, sha: a05f194e90b66ce1630c2df3bc2fc676535eb23b, part: 0}
-          - {what: java-rebind, repo: java, sha: a05f194e90b66ce1630c2df3bc2fc676535eb23b, part: 1}
-          - {what: java-rebind, repo: java, sha: a05f194e90b66ce1630c2df3bc2fc676535eb23b, part: 2}
-          - {what: java-rebind, repo: java, sha: a05f194e90b66ce1630c2df3bc2fc676535eb23b, part: 3}
-          - {what: java-purity, repo: java, sha: 6e3467531c2df414276d94ab8e24fb4889a61313, part: 0}
-          - {what: java-purity, repo: java, sha: 6e3467531c2df414276d94ab8e24fb4889a61313, part: 1}
-          - {what: java-purity, repo: java, sha: 6e3467531c2df414276d94ab8e24fb4889a61313, part: 2}
-          - {what: java-purity, repo: java, sha: 6e3467531c2df414276d94ab8e24fb4889a61313, part: 3}
+          - {what: java-refuse, repo: java, sha: f039666cfe56cd6282e3cfe105e09bbe6fb7dec3, part: 0}
+          - {what: java-refuse, repo: java, sha: f039666cfe56cd6282e3cfe105e09bbe6fb7dec3, part: 1}
+          - {what: java-refuse, repo: java, sha: f039666cfe56cd6282e3cfe105e09bbe6fb7dec3, part: 2}
+          - {what: java-refuse, repo: java, sha: f039666cfe56cd6282e3cfe105e09bbe6fb7dec3, part: 3}
     steps:
     - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
       with: {version: '25.3', java-version: '25', distribution: graalvm}
