@@ -1,0 +1,41 @@
+# atto-source.llvm: main at 2b6df2389bc339ca6eacbfba3ab03a12921ba80f merged with the pull request head 35f34ed762f34297d61ea24c8efbb82f587aade4
+name: Native threads v1, atto-source.llvm limit.atto
+on: push
+permissions:
+  contents: read
+jobs:
+  threads:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        sanitize: ['0', '1', thread]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.llvm
+          ref: 2b6df2389bc339ca6eacbfba3ab03a12921ba80f
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge the pull request into main and verify both commits
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 2b6df2389bc339ca6eacbfba3ab03a12921ba80f
+          git fetch -q origin 35f34ed762f34297d61ea24c8efbb82f587aade4
+          git -c user.name=ci -c user.email=ci@localhost merge -q --no-edit 35f34ed762f34297d61ea24c8efbb82f587aade4
+          test "$(git diff --name-only 2b6df2389bc339ca6eacbfba3ab03a12921ba80f HEAD)" = tests/fixtures/actor-tasks-v1/pass/limit.atto
+          git diff 2b6df2389bc339ca6eacbfba3ab03a12921ba80f HEAD
+      - name: Run the programs
+        env:
+          SANITIZE: ${{ matrix.sanitize }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang libsqlite3-dev
+          cargo build --locked --manifest-path nominal-compiler/Cargo.toml --bin atto-llvm
+          compiler=nominal-compiler/target/debug/atto-llvm
+          scripts/test-native-threads.sh $compiler "$RUNNER_TEMP/threads"
+          scripts/test-native-programs.sh $compiler "$RUNNER_TEMP/programs" tasks-v1 actor-pools-v1 actor-tasks-v1 enum-actors-v1 task-scope-v1 expect-v1 contracts-v1 taken-mail-v1
+          for i in $(seq 10); do scripts/test-native-programs.sh $compiler "$RUNNER_TEMP/limit" actor-tasks-v1/limit; done
