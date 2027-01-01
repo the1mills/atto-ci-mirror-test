@@ -1,4 +1,4 @@
-name: carrier atto proxy speed 8f0c997
+name: carrier atto proxy profile
 on: push
 permissions:
   contents: read
@@ -13,11 +13,7 @@ defaults:
   run:
     shell: bash
 jobs:
-  compare:
-    strategy:
-      fail-fast: false
-      matrix:
-        table: [scaling, reverse, pingora, forward]
+  profile:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -29,34 +25,38 @@ jobs:
           get atto-poc/atto-reverse-proxy-demo.atto guests/reverse "$REVERSE"
           get atto-poc/atto-forward-proxy-demo.atto guests/forward "$FORWARD"
           get atto-poc/atto-pingora-clone.atto guests/pingora "$PINGORA"
-      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
-        with: { java-version: '25', distribution: graalvm }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: { path: /w/in, run-id: '53197425319', github-token: '${{ github.token }}' }
       - name: Unpack and build the references
         run: |
           cd /w && for t in in/*/out.tar; do tar xf "$t"; done; ls out
-          sudo apt-get update -qq && sudo apt-get install -y -qq nginx-light cmake
+          sudo apt-get update -qq && sudo apt-get install -y -qq nginx-light cmake strace linux-tools-common linux-tools-azure
           cd conformance/tools/proxy-lab && cargo build --release --locked && cargo build --release --locked --manifest-path reference-pingora/Cargo.toml
-          nginx -v; java -version; lscpu | grep -E 'Model name|^CPU\(s\)'
-      - name: Compare under load
-        # Uses the builds of an earlier run of this carrier, from the commits named above.
+          nginx -v; lscpu | grep -E 'Model name|^CPU\(s\)'
+      - name: Profile at 1 KiB
         run: |
-          cd /w/conformance/tools/proxy-lab
-          export WARM=2 SECS=3 ROUNDS=3
-          run() { ./compare.sh | tee -a "$GITHUB_STEP_SUMMARY" || touch /w/failed; }
-          title() { printf '\n### %s\n\n' "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
-          row() { printf '%s\t127.0.0.1:%s\t%s\t%s\n' "$1" "$2" "$3" "${4:-2}"; }
-          nginx() { row "nginx-$1" 18180 "./nginx.sh $1"; }
-          real() { row "real-pingora-$1" 18180 "env THREADS=$1 reference-pingora/target/release/reference-pingora"; }
-          # The JVM backends choose their own number of threads and need a long warm-up.
-          atto() { for b in llvm cranelift net; do row "atto-$b-4" "$2" "/w/out/$b/$1 4"; done; for b in java graal; do row "atto-$b" "$2" "/w/out/$b/$1" 30; done; }
-          set -o pipefail
-          case "${{ matrix.table }}" in
-            scaling) title 'Reverse proxy by number of worker threads or carriers'
-              { for n in 1 2 4; do nginx $n; real $n; for b in llvm cranelift net; do row "atto-$b-$n" 18180 "/w/out/$b/reverse $n"; done; done; } | run ;;
-            reverse) title 'Reverse proxy'; { nginx 4; real 4; atto reverse 18180; } | run ;;
-            pingora) title 'Pingora clone'; { real 4; atto pingora 18185; } | run ;;
-            forward) title 'Forward proxy'; atto forward 18190 | TARGET=http://127.0.0.1:18181 run ;;
-          esac
-          test ! -e /w/failed
+          cd /w/conformance/tools/proxy-lab; lab=target/release/proxy-lab
+          sudo sysctl -q kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
+          "$lab" origin >/dev/null & sleep 1
+          pids() { pgrep -f "$1" | paste -sd,; }
+          one() { # name, pattern, command...
+            name="$1"; pattern="$2"; shift 2
+            "$@" >/dev/null 2>&1 & sleep 1
+            load() { "$lab" load --proxy 127.0.0.1:18180 --target /a/bytes/1024 --size 1024 --secs "$1"; }
+            echo "===== $name"; load 12 >load.out & l=$!; sleep 3
+            p="$(pids "$pattern")"; echo "pids $p"
+            perf record -q -e cpu-clock -F 999 -g -p "$p" -o "/w/$name.data" -- sleep 5 2>/dev/null || true
+            wait $l; cat load.out
+            load 7 >load.out & l=$!; sleep 2
+            a=(); IFS=, read -ra list <<<"$p"; for x in "${list[@]}"; do a+=(-p "$x"); done
+            sudo timeout -s INT 3 strace -f -c "${a[@]}" 2>&1 | head -25 || true
+            wait $l; cat load.out
+            echo "--- by object"; perf report -i "/w/$name.data" --no-children -g none --sort dso --stdio 2>/dev/null | grep -v '^#' | head -12
+            echo "--- own time"; perf report -i "/w/$name.data" --no-children -g none --sort symbol --stdio 2>/dev/null | grep -v '^#' | head -60
+            echo "--- with callees, user code"; perf report -i "/w/$name.data" --children -g none --sort dso,symbol --stdio 2>/dev/null | grep -v '^#' | grep -v kernel | head -70
+            for x in "${list[@]}"; do kill "$x" 2>/dev/null || true; done; sleep 3; for x in "${list[@]}"; do kill -9 "$x" 2>/dev/null || true; done; sleep 1
+          }
+          one atto-llvm-1 /w/out/llvm/reverse.bin /w/out/llvm/reverse 1
+          one atto-llvm-4 /w/out/llvm/reverse.bin /w/out/llvm/reverse 4
+          one nginx-1 'nginx: |nginx -p' ./nginx.sh 1
+          one real-pingora-1 reference-pingora/target/release/reference-pingora env THREADS=1 reference-pingora/target/release/reference-pingora
