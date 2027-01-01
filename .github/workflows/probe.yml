@@ -3,38 +3,6 @@ on: push
 permissions:
   contents: read
 jobs:
-  cl:
-    name: cl-${{ matrix.part }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix: {part: [0, 1, 2, 3, units, guests]}
-    steps:
-      - env: {SHA: b9cedc4e2def70fa0bdce02d7a5cfe51b6b400e2}
-        run: |
-          git init -q src && cd src
-          git fetch -q --depth 1 https://github.com/atto-lang/atto-source.cranelift.git $SHA
-          git checkout -q --detach FETCH_HEAD; test "$(git rev-parse HEAD)" = $SHA
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libsqlite3-dev
-      - working-directory: src
-        env: {PART: "${{ matrix.part }}"}
-        run: |
-          L=$RUNNER_TEMP/log; rc=0
-          case $PART in
-          units) cargo test --locked --no-fail-fast --lib --bins --examples >$L 2>&1 || rc=$?;;
-          guests)
-            cargo build --locked --bin orescranelift >$L 2>&1 || rc=$?
-            N=$RUNNER_TEMP/native; git init -q $N; git -C $N fetch -q --depth=1 https://github.com/atto-lang/atto-source.llvm.git 5129e45896a7f960e57dba126d6dba64d4e4bc49; git -C $N checkout -q FETCH_HEAD -- src/main/cpp/oreslang/runtime; runtime=$N/src/main/cpp/oreslang/runtime
-            for t in identity named_arguments; do python3 tests/native_nominal_$t.py $([ $t = named_arguments ] && echo --backend cranelift) --compiler target/debug/orescranelift --runtime "$runtime" >>$L 2>&1 && echo "OBS guest $t ok" || { rc=1; echo "OBS guest $t FAILED"; }; done
-            node --test tests/*.test.mjs >$L.n 2>&1 || true; grep -E "^. (tests|pass|fail) " $L.n | sed 's/^/OBS node /'; grep -E "^not ok|^✖" $L.n | sort -u | sed 's/^/OBS /' | head -40
-            tail -20 $L | sed 's/^/OBS /';;
-          *) T=$(ls tests/*.rs | xargs -n1 basename | sed 's/\.rs$//' | sort | awk "NR%4==$PART{print \"--test \" \$0}"); cargo test --locked --no-fail-fast $T >$L 2>&1 || rc=$?;;
-          esac
-          echo "OBS exit=$rc groups=$(grep -c '^test result: ok' $L || true) passed=$(grep -cE '^test .* ok$' $L || true)"
-          grep -E '^test .* FAILED|^error' $L | sort -u | sed 's/^/OBS /' | head -80
-          grep -A8 -E '^---- .* stdout ----' $L | cut -c1-300 | head -200
-          exit $rc
   llvm:
     name: llvm-${{ matrix.side }}-${{ matrix.part }}
     runs-on: ubuntu-24.04
@@ -42,10 +10,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        side: [new, base]
-        part: [1, 2, 3, 4, 5, 6, 7, 8, nominal, root, node]
+        include:
+        - {side: new, part: 1}
+        - {side: base, part: 1}
+        - {side: base, part: 5}
+        - {side: new, part: nominal}
+        - {side: base, part: nominal}
+        - {side: base, part: root}
+        - {side: new, part: root}
     env:
-      SHA: ${{ matrix.side == 'new' && '3bfca4f8eabc36f2156727e3b56937ca91640e4b' || '5129e45896a7f960e57dba126d6dba64d4e4bc49' }}
+      SHA: ${{ matrix.side == 'new' && 'f089216c5821e4fe9d08b939fbe3ac00ad94167b' || '5129e45896a7f960e57dba126d6dba64d4e4bc49' }}
       PART: ${{ matrix.part }}
     steps:
       - run: |
@@ -77,7 +51,7 @@ jobs:
             sed -n '/The following tests FAILED/,$p' $L | grep -E "^[[:space:]]+[0-9]+ - " | sed 's/^/OBS /'
             grep -A25 -E '\*\*\*(Failed|Timeout|Exception|Not Run)' $L | tail -n 700 | cut -c1-300;;
           esac
-          echo "OBS exit=$rc groups=$(grep -c '^test result: ok' $L || true) passed=$(grep -cE '^test .* ok$' $L || true)"
+          echo "OBS exit=$rc groups=$(grep -c '^test result: ok' $L || true) passed=$(grep -cE '^test .* ok$' $L || true) real=$(grep -oE '[0-9]+ passed' $L | awk '{s+=$1} END{print s+0}')"
           grep -E '^test .* FAILED|^error' $L | sort -u | sed 's/^/OBS /' | head -80
           grep -A8 -E '^---- .* stdout ----' $L | cut -c1-300 | head -200
           exit $rc
