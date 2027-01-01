@@ -1,7 +1,7 @@
-name: atto-source.rs d6eaa28 scalar Result types
+name: atto-source.rs 62f1ea1 scalar Result types
 on:
   push:
-    branches: ['ci/atto-rs-d6eaa28']
+    branches: ['ci/atto-rs-62f1ea1']
 permissions:
   contents: read
 jobs:
@@ -22,12 +22,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: atto-lang/atto-source.rs
-          ref: ${{ matrix.side == 'main' && '74f1869b091e339b8d50e15a6578b5e47fe2f7a9' || 'd6eaa2867bf6ae0328c817d5bf4b910cdfd749c4' }}
+          ref: ${{ matrix.side == 'main' && '74f1869b091e339b8d50e15a6578b5e47fe2f7a9' || '62f1ea1f7c3a909f69c553eb12863f83e68cb6b6' }}
           persist-credentials: false
       - name: Confirm commit
         run: |
           git rev-parse HEAD HEAD^{tree}
-          test "$(git rev-parse HEAD)" = "${{ matrix.side == 'main' && '74f1869b091e339b8d50e15a6578b5e47fe2f7a9' || 'd6eaa2867bf6ae0328c817d5bf4b910cdfd749c4' }}"
+          test "$(git rev-parse HEAD)" = "${{ matrix.side == 'main' && '74f1869b091e339b8d50e15a6578b5e47fe2f7a9' || '62f1ea1f7c3a909f69c553eb12863f83e68cb6b6' }}"
       - run: rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown && rustup default 1.85.1
       - name: Test this shard
         run: |
@@ -43,9 +43,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: atto-lang/atto-source.rs
-          ref: d6eaa2867bf6ae0328c817d5bf4b910cdfd749c4
+          ref: 62f1ea1f7c3a909f69c553eb12863f83e68cb6b6
           persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = d6eaa2867bf6ae0328c817d5bf4b910cdfd749c4 && test "$(git rev-parse 'HEAD^{tree}')" = bd98c3929eeb39b7fedcbd39af6610e829e05f10
+      - run: test "$(git rev-parse HEAD)" = 62f1ea1f7c3a909f69c553eb12863f83e68cb6b6 && test "$(git rev-parse 'HEAD^{tree}')" = abfd746de351ed890b4d6b384207db643a117c35
       - run: rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown --component clippy && rustup default 1.85.1
       - run: cargo build --locked --bin attoc
       - name: Constructor programs in Wasm and JavaScript
@@ -66,12 +66,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
-      REF: ${{ matrix.side == 'main' && '74f1869b091e339b8d50e15a6578b5e47fe2f7a9' || 'd6eaa2867bf6ae0328c817d5bf4b910cdfd749c4' }}
+      REF: ${{ matrix.side == 'main' && '74f1869b091e339b8d50e15a6578b5e47fe2f7a9' || '62f1ea1f7c3a909f69c553eb12863f83e68cb6b6' }}
     steps:
       - uses: actions/checkout@v4
         with:
           repository: atto-lang/atto-source.rs
-          ref: ${{ matrix.side == 'main' && '74f1869b091e339b8d50e15a6578b5e47fe2f7a9' || 'd6eaa2867bf6ae0328c817d5bf4b910cdfd749c4' }}
+          ref: ${{ matrix.side == 'main' && '74f1869b091e339b8d50e15a6578b5e47fe2f7a9' || '62f1ea1f7c3a909f69c553eb12863f83e68cb6b6' }}
           path: rs
           persist-credentials: false
       - uses: actions/checkout@v4
