@@ -12,18 +12,18 @@ jobs:
       uses: actions/checkout@v4
       with:
         repository: atto-lang/atto-source.rs
-        ref: 760978a36e9c1c1a93e01127745ea7f0655a02a7
+        ref: 0696f4a8f69b85ec0b0234a07c6be7c547dfab97
         persist-credentials: false
     - &id002
       name: Verify pinned source tree
-      run: 'test "$(git rev-parse HEAD)" = 760978a36e9c1c1a93e01127745ea7f0655a02a7
+      run: 'test "$(git rev-parse HEAD)" = 0696f4a8f69b85ec0b0234a07c6be7c547dfab97
 
-        test "$(git rev-parse ''HEAD^{tree}'')" = f19e31d1c52328e9829a270a9427405a0b5e76c8
+        test "$(git rev-parse ''HEAD^{tree}'')" = c60288e42b255c271b6a218a91dee61de6d11496
 
         '
     - name: Bind checkout to exact head/tree
       env:
-        EXPECTED_HEAD: 760978a36e9c1c1a93e01127745ea7f0655a02a7
+        EXPECTED_HEAD: 0696f4a8f69b85ec0b0234a07c6be7c547dfab97
       run: 'test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
 
         git rev-parse HEAD
@@ -299,12 +299,12 @@ jobs:
       env:
         ATTOC: target/release/attoc
         ATTO_EVIDENCE_DIR: dist/guest-evidence
-        ATTO_EVIDENCE_EXPECTED_HEAD: 760978a36e9c1c1a93e01127745ea7f0655a02a7
+        ATTO_EVIDENCE_EXPECTED_HEAD: 0696f4a8f69b85ec0b0234a07c6be7c547dfab97
       run: node tests/conformance.mjs
       if: ${{ !cancelled() }}
     - name: Independently recompile and execute guest evidence witness
       env:
-        ATTO_EVIDENCE_EXPECTED_HEAD: 760978a36e9c1c1a93e01127745ea7f0655a02a7
+        ATTO_EVIDENCE_EXPECTED_HEAD: 0696f4a8f69b85ec0b0234a07c6be7c547dfab97
       run: node tests/verify-guest-evidence.mjs dist/guest-evidence target/wasm32-unknown-unknown/release/atto_compiler.wasm
       if: ${{ !cancelled() }}
     - name: Shared scalar-v1 native vs wasm32 byte parity with guest execution
@@ -397,7 +397,7 @@ jobs:
     - name: Upload source-free guest execution CLAIM (NOT_CERTIFIED)
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: structs-atto-guest-evidence-760978a36e9c1c1a93e01127745ea7f0655a02a7
+        name: structs-atto-guest-evidence-0696f4a8f69b85ec0b0234a07c6be7c547dfab97
         path: dist/guest-evidence/
         if-no-files-found: error
         retention-days: 14
@@ -405,7 +405,7 @@ jobs:
     - name: Publish verified compiler plus provenance
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: structs-atto-compiler-wasm32-760978a36e9c1c1a93e01127745ea7f0655a02a7
+        name: structs-atto-compiler-wasm32-0696f4a8f69b85ec0b0234a07c6be7c547dfab97
         path: dist/
         if-no-files-found: error
         retention-days: 14
@@ -419,7 +419,7 @@ jobs:
     - *id002
     - name: Execute native Cranelift platform core without substituting browser Wasm
       env:
-        EXPECTED_HEAD: 760978a36e9c1c1a93e01127745ea7f0655a02a7
+        EXPECTED_HEAD: 0696f4a8f69b85ec0b0234a07c6be7c547dfab97
       run: 'set -euo pipefail
 
         test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
