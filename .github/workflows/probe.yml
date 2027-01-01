@@ -11,10 +11,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {what: java-refuse, repo: java, sha: f039666cfe56cd6282e3cfe105e09bbe6fb7dec3, part: 0}
-          - {what: java-refuse, repo: java, sha: f039666cfe56cd6282e3cfe105e09bbe6fb7dec3, part: 1}
-          - {what: java-refuse, repo: java, sha: f039666cfe56cd6282e3cfe105e09bbe6fb7dec3, part: 2}
-          - {what: java-refuse, repo: java, sha: f039666cfe56cd6282e3cfe105e09bbe6fb7dec3, part: 3}
+          - {what: java-refuse, repo: java, sha: 04f050460ddd0a9f6fe16d5dd8707142df16330d, part: 0}
+          - {what: java-refuse, repo: java, sha: 04f050460ddd0a9f6fe16d5dd8707142df16330d, part: 1}
+          - {what: java-refuse, repo: java, sha: 04f050460ddd0a9f6fe16d5dd8707142df16330d, part: 2}
+          - {what: java-refuse, repo: java, sha: 04f050460ddd0a9f6fe16d5dd8707142df16330d, part: 3}
+          - {what: graal-refuse, repo: graal, sha: 14d4a8c698cef0ca1f2051851d9deb71f03abd31, part: 0}
+          - {what: graal-refuse, repo: graal, sha: 14d4a8c698cef0ca1f2051851d9deb71f03abd31, part: 1}
+          - {what: graal-refuse, repo: graal, sha: 14d4a8c698cef0ca1f2051851d9deb71f03abd31, part: 2}
+          - {what: graal-refuse, repo: graal, sha: 14d4a8c698cef0ca1f2051851d9deb71f03abd31, part: 3}
     steps:
     - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
       with: {version: '25.3', java-version: '25', distribution: graalvm}
