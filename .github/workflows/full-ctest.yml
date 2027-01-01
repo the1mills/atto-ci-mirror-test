@@ -1,0 +1,33 @@
+name: forgemain full-ctest
+'on':
+  push:
+    branches:
+    - '**'
+permissions:
+  contents: read
+jobs:
+  ctest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler:
+        - g++
+        - clang++
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        repository: atto-lang/atto-source.forge
+        ref: 3d8d17ec270bf189ae8580b6a48d0ef77e29501a
+        persist-credentials: false
+    - name: Verify source
+      run: 'test "$(git rev-parse HEAD)" = 3d8d17ec270bf189ae8580b6a48d0ef77e29501a
+
+        test "$(git rev-parse HEAD^{tree})" = 72beef2744d970dbee75b57380da94916deb9f86'
+    - name: Build
+      run: 'cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_C_COMPILER=${{ matrix.compiler == ''clang++'' && ''clang'' || ''gcc'' }} -DCMAKE_CXX_COMPILER=${{ matrix.compiler }}
+
+        cmake --build build --parallel 4'
+    - name: Test
+      run: ctest --test-dir build --output-on-failure -j 4
