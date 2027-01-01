@@ -1,55 +1,8 @@
-name: cranelift and llvm drafts, full suites
+name: cranelift main after the merge
 on: push
 permissions:
   contents: read
 jobs:
-  llvm:
-    name: llvm-${{ matrix.side }}-${{ matrix.part }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        side: [new, main]
-        part: [1, 2, 3, 4, 5, 6, 7, 8, nominal, root, node]
-    env:
-      SHA: ${{ matrix.side == 'new' && '9259c09868a160bca35bae20385b80afa6da6d9d' || '4a3abd8ce94d5a4b9458fbc2983499b1dc14ece8' }}
-      PART: ${{ matrix.part }}
-    steps:
-      - run: |
-          git init -q src && cd src
-          git fetch -q --depth 1 https://github.com/atto-lang/atto-source.llvm.git $SHA
-          git checkout -q --detach FETCH_HEAD; test "$(git rev-parse HEAD)" = $SHA
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq build-essential cmake clang llvm-dev python3 ninja-build libsqlite3-dev zlib1g-dev
-      - working-directory: src
-        run: |
-          L=$RUNNER_TEMP/log; rc=0; : > $L
-          case $PART in
-          nominal)
-            for m in frontend/nominal_shared nominal-compiler; do cargo test --locked --manifest-path $m/Cargo.toml -- --list 2>/dev/null | grep ': test$' | sed "s#^#OBS LIST $m #"; done
-            python3 frontend/nominal_shared/tools/check_upstream_delta.py 2>&1 | sed 's/^/OBS /'
-            python3 tests/test_nominal_upstream_delta.py >>$L 2>&1 || { rc=1; echo "OBS delta test FAILED"; }
-            cargo test --locked --no-fail-fast --manifest-path frontend/nominal_shared/Cargo.toml >>$L 2>&1 || rc=1
-            cargo build --locked --manifest-path nominal-compiler/Cargo.toml --bins >>$L 2>&1 || rc=1
-            cargo test --locked --no-fail-fast --manifest-path nominal-compiler/Cargo.toml >>$L 2>&1 || rc=1
-            C=nominal-compiler/target/debug/atto-llvm
-            python3 tests/native_http_client_faults.py $C >>$L 2>&1 && echo "OBS http faults ok" || { rc=1; echo "OBS http faults FAILED"; }
-            python3 tests/native_nominal_named_arguments.py --backend llvm --compiler $C --runtime src/main/cpp/oreslang/runtime >$L.g 2>&1 && echo "OBS named arguments ok" || { rc=1; echo "OBS named arguments FAILED"; tail -5 $L.g | cut -c1-300 | sed 's/^/OBS /'; };;
-          root) cargo test --locked --no-fail-fast >>$L 2>&1 || rc=1;;
-          node) node --test tests/*.test.mjs >$L.n 2>&1 || true; grep -E "^. (tests|pass|fail) " $L.n | sed 's/^/OBS node /'; grep -E "^not ok|^✖" $L.n | sed 's/ ([0-9.]*ms)//' | sort -u | sed 's/^/OBS /' | head -80
-            node tests/borrow-admission-executable-v1.mjs --self-test 2>&1 | tail -1 | sed 's/^/OBS /';;
-          *)
-            cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON >$L.c 2>&1 || { tail -5 $L.c | sed 's/^/OBS /'; exit 1; }
-            cmake --build build --parallel 4 -- -k 0 >$L.c 2>&1 || { rc=1; grep -E "error:|^FAILED" $L.c | sort -u | head -20 | cut -c1-250 | sed 's/^/OBS build /'; }
-            ctest --test-dir build --timeout 240 --parallel 3 -I $PART,,8 --output-on-failure >$L 2>&1 || rc=1
-            grep "tests passed" $L | sed 's/^/OBS /'
-            sed -n '/The following tests FAILED/,$p' $L | grep -E "^[[:space:]]+[0-9]+ - " | sed 's/^/OBS /'
-            grep -A25 -E '\*\*\*(Failed|Timeout|Exception|Not Run)' $L | tail -n 700 | cut -c1-300;;
-          esac
-          echo "OBS exit=$rc groups=$(grep -c '^test result: ok' $L || true) passed=$(grep -cE '^test .* ok$' $L || true) real=$(grep -oE '[0-9]+ passed' $L | awk '{s+=$1} END{print s+0}')"
-          grep -E '^test .* FAILED|^error' $L | sort -u | sed 's/^/OBS /' | head -80
-          grep -A8 -E '^---- .* stdout ----' $L | cut -c1-300 | head -200
-          exit $rc
   cl:
     name: cl-${{ matrix.part }}
     runs-on: ubuntu-24.04
@@ -66,7 +19,7 @@ jobs:
         - guests
     steps:
     - env:
-        SHA: 07884f4ee4c2cbb9d481552ae2f6dfd5b70f6cc6
+        SHA: a8dd8f4ca34e4bb384ae2307e4bba6639bd11408
       run: 'git init -q src && cd src
 
         git fetch -q --depth 1 https://github.com/atto-lang/atto-source.cranelift.git $SHA
