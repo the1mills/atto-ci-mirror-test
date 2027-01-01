@@ -1,7 +1,7 @@
 name: Field receivers on .NET
 on:
   push:
-    branches: [field-receivers]
+    branches: [field-receivers-net]
     paths: ['.github/workflows/field-receivers-net.yml']
 permissions:
   contents: read
@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with: {repository: atto-lang/atto-source.net, ref: 26ec1409b6b0df3b07d37f715a77e662d7f75b48, persist-credentials: false}
+        with: {repository: atto-lang/atto-source.net, ref: c07126c7b14dcc7c36b5890e7641fa3fee01567c, persist-credentials: false}
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with: {repository: atto-lang/atto-platform-conformance, ref: de78fb2375e26f23291fe694e738995b2279e157, path: conformance, persist-credentials: false}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [26ec1409b6b0df3b07d37f715a77e662d7f75b48, 26ec1409b6b0df3b07d37f715a77e662d7f75b48]
+        ref: [c07126c7b14dcc7c36b5890e7641fa3fee01567c, 26ec1409b6b0df3b07d37f715a77e662d7f75b48]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with: {repository: atto-lang/atto-source.net, ref: '${{ matrix.ref }}', persist-credentials: false}
