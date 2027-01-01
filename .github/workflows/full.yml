@@ -1,0 +1,42 @@
+name: atto-source.llvm receivers, full suite on head and main
+on: [push]
+permissions:
+  contents: read
+jobs:
+  suite:
+    name: ${{ matrix.side.name }} shard ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+        side:
+          - { name: head, sha: 9ef519b12f7b158f5d5fb92ce0dffc9e9f62c06e }
+          - { name: main, sha: 6df7ef1c2b04fb7ce76fe1354ceef1f69435b7d3 }
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: atto-lang/atto-source.llvm, ref: "${{ matrix.side.sha }}", persist-credentials: false }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq build-essential cmake ninja-build clang llvm-dev python3
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON > /dev/null
+          ninja -C build -k 0 > build.log 2>&1 || { echo BUILD_HAD_FAILURES; grep -A15 '^FAILED' build.log | head -80; }
+          mv build.log "$RUNNER_TEMP/"
+          test -x build/oreslang-llvmc
+      - name: Run shard
+        env: { PYTHONDONTWRITEBYTECODE: '1' }
+        run: |
+          find build -name CTestTestfile.cmake -exec sed -i -E 's/TIMEOUT "[0-9.]+"/TIMEOUT "900"/' {} +
+          ctest --test-dir build -I ${{ matrix.shard }},,4 -j3 --timeout 900 --output-junit "$RUNNER_TEMP/junit.xml" --output-on-failure > "$RUNNER_TEMP/ctest.log" 2>&1 || true
+          sed -n '/tests passed/,$p' "$RUNNER_TEMP/ctest.log"
+          test -s "$RUNNER_TEMP/junit.xml"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.side.name }}-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/junit.xml
+            ${{ runner.temp }}/ctest.log
+            ${{ runner.temp }}/build.log
+          retention-days: 7
