@@ -1,9 +1,10 @@
-name: carrier atto proxies 4982ef0
+name: carrier atto proxy speed 8f0c997
 on: push
 permissions:
   contents: read
+  actions: read
 env:
-  LAB: 4982ef017029dc5ff8c876765d8a869d1f4ec414
+  LAB_SHA: 8f0c9972801610d195c4d90094417b3282a3a838
   LLVM: ebc429637bde6ec434ddfd7d76d6c8ca01308255
   REVERSE: 08c96ad4511c6780134873b706a6d841a27cf6ef
   FORWARD: b7eacc72d87a842f80bced939d06c255d7c11a38
@@ -12,79 +13,34 @@ defaults:
   run:
     shell: bash
 jobs:
-  build:
+  compare:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { backend: llvm, sha: ebc429637bde6ec434ddfd7d76d6c8ca01308255 }
-          - { backend: cranelift, sha: 5aac6142b91628ee44e88f6d0db95ecc1b15c8ef }
-          - { backend: net, sha: daa83d87de6e9ed4b80b82731369a2463d4a25ed }
-          - { backend: java, sha: ab0695f7907a2a9937d634f41f9bb2e07c7193cc }
-          - { backend: graal, sha: 5064d2b511c5ee1fe14df755eb5044256b4e71cd }
+        table: [scaling, reverse, pingora, forward]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Fetch sources at their pinned commits
         run: |
           get() { git init -q "$2"; git -C "$2" fetch -q --depth 1 "https://github.com/$1.git" "$3"; git -C "$2" checkout -q --detach FETCH_HEAD; test "$(git -C "$2" rev-parse HEAD)" = "$3"; }
           sudo mkdir -p /w && sudo chown "$USER" /w && cd /w
-          get atto-lang/atto-platform-conformance conformance "$LAB"
-          get atto-poc/atto-reverse-proxy-demo.atto guests/reverse "$REVERSE"
-          get atto-poc/atto-forward-proxy-demo.atto guests/forward "$FORWARD"
-          get atto-poc/atto-pingora-clone.atto guests/pingora "$PINGORA"
-          [[ -z "${{ matrix.backend }}" ]] || get "atto-lang/atto-source.${{ matrix.backend }}" compiler "${{ matrix.sha }}"
-          [[ "${{ matrix.backend }}" != cranelift ]] || get atto-lang/atto-source.llvm llvm "$LLVM"
-      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
-        if: matrix.backend == 'java' || matrix.backend == 'graal'
-        with: { java-version: '25', distribution: graalvm }
-      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
-        if: matrix.backend == 'net'
-        with: { dotnet-version: 10.0.x }
-      - name: Build the three proxies
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq clang
-          cd /w && LLVM_CHECKOUT=/w/llvm conformance/tools/proxy-lab/build-atto.sh "${{ matrix.backend }}" compiler guests "out/${{ matrix.backend }}"
-          cat "out/${{ matrix.backend }}/reverse"; tar cf out.tar out
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with: { name: 'proxy-${{ matrix.backend }}', path: /w/out.tar, compression-level: 1, retention-days: 3 }
-  compare:
-    needs: build
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - name: Fetch sources at their pinned commits
-        run: |
-          get() { git init -q "$2"; git -C "$2" fetch -q --depth 1 "https://github.com/$1.git" "$3"; git -C "$2" checkout -q --detach FETCH_HEAD; test "$(git -C "$2" rev-parse HEAD)" = "$3"; }
-          sudo mkdir -p /w && sudo chown "$USER" /w && cd /w
-          get atto-lang/atto-platform-conformance conformance "$LAB"
+          get atto-lang/atto-platform-conformance conformance "$LAB_SHA"
           get atto-poc/atto-reverse-proxy-demo.atto guests/reverse "$REVERSE"
           get atto-poc/atto-forward-proxy-demo.atto guests/forward "$FORWARD"
           get atto-poc/atto-pingora-clone.atto guests/pingora "$PINGORA"
       - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
         with: { java-version: '25', distribution: graalvm }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with: { path: /w/in }
+        with: { path: /w/in, run-id: '53197425319', github-token: '${{ github.token }}' }
       - name: Unpack and build the references
         run: |
           cd /w && for t in in/*/out.tar; do tar xf "$t"; done; ls out
           sudo apt-get update -qq && sudo apt-get install -y -qq nginx-light cmake
           cd conformance/tools/proxy-lab && cargo build --release --locked && cargo build --release --locked --manifest-path reference-pingora/Cargo.toml
           nginx -v; java -version; lscpu | grep -E 'Model name|^CPU\(s\)'
-      - name: Wire checks
-        run: |
-          cd /w/conformance/tools/proxy-lab; lab=target/release/proxy-lab; bad=0
-          echo "===== nginx reverse"; "$lab" wire reverse --proxy 127.0.0.1:18180 -- ./nginx.sh 4 || true
-          echo "===== real-pingora reverse"; THREADS=4 "$lab" wire reverse --proxy 127.0.0.1:18180 -- reference-pingora/target/release/reference-pingora || true
-          for b in llvm cranelift net java graal; do for c in 1 4; do
-            [[ $c == 4 || ( $b != java && $b != graal ) ]] || continue
-            for k in reverse:18180 forward:18190 pingora:18185; do
-              echo "===== $b ${k%:*} carriers=$c"; "$lab" wire "${k%:*}" --proxy "127.0.0.1:${k#*:}" -- "/w/out/$b/${k%:*}" "$c" || bad=1
-            done; done; done
-          exit $bad
       - name: Compare under load
-        if: ${{ !cancelled() }}
+        # Uses the builds of an earlier run of this carrier, from the commits named above.
         run: |
           cd /w/conformance/tools/proxy-lab
           export WARM=2 SECS=3 ROUNDS=3
@@ -96,12 +52,11 @@ jobs:
           # The JVM backends choose their own number of threads and need a long warm-up.
           atto() { for b in llvm cranelift net; do row "atto-$b-4" "$2" "/w/out/$b/$1 4"; done; for b in java graal; do row "atto-$b" "$2" "/w/out/$b/$1" 30; done; }
           set -o pipefail
-          title 'Reverse proxy by number of worker threads or carriers'
-          { for n in 1 2 4; do nginx $n; real $n; for b in llvm cranelift net; do row "atto-$b-$n" 18180 "/w/out/$b/reverse $n"; done; done; } | run
-          title 'Reverse proxy'
-          { nginx 4; real 4; atto reverse 18180; } | run
-          title 'Pingora clone'
-          { real 4; atto pingora 18185; } | run
-          title 'Forward proxy'
-          atto forward 18190 | TARGET=http://127.0.0.1:18181 run
+          case "${{ matrix.table }}" in
+            scaling) title 'Reverse proxy by number of worker threads or carriers'
+              { for n in 1 2 4; do nginx $n; real $n; for b in llvm cranelift net; do row "atto-$b-$n" 18180 "/w/out/$b/reverse $n"; done; done; } | run ;;
+            reverse) title 'Reverse proxy'; { nginx 4; real 4; atto reverse 18180; } | run ;;
+            pingora) title 'Pingora clone'; { real 4; atto pingora 18185; } | run ;;
+            forward) title 'Forward proxy'; atto forward 18190 | TARGET=http://127.0.0.1:18181 run ;;
+          esac
           test ! -e /w/failed
