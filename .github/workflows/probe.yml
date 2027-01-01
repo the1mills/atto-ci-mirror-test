@@ -11,22 +11,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {what: java-refuse, repo: java, sha: 3a0b9109e3abb51615e20f6c047c144af7ce73d3, part: 0}
-          - {what: java-refuse, repo: java, sha: 3a0b9109e3abb51615e20f6c047c144af7ce73d3, part: 1}
-          - {what: java-refuse, repo: java, sha: 3a0b9109e3abb51615e20f6c047c144af7ce73d3, part: 2}
-          - {what: java-refuse, repo: java, sha: 3a0b9109e3abb51615e20f6c047c144af7ce73d3, part: 3}
-          - {what: java-purity, repo: java, sha: b2a8331933476239d39de1ed164d658a8d4ad81c, part: 0}
-          - {what: java-purity, repo: java, sha: b2a8331933476239d39de1ed164d658a8d4ad81c, part: 1}
-          - {what: java-purity, repo: java, sha: b2a8331933476239d39de1ed164d658a8d4ad81c, part: 2}
-          - {what: java-purity, repo: java, sha: b2a8331933476239d39de1ed164d658a8d4ad81c, part: 3}
-          - {what: graal-refuse, repo: graal, sha: 2557f78a0b06cf6309c00589ae28aa0d7d33bf7f, part: 0}
-          - {what: graal-refuse, repo: graal, sha: 2557f78a0b06cf6309c00589ae28aa0d7d33bf7f, part: 1}
-          - {what: graal-refuse, repo: graal, sha: 2557f78a0b06cf6309c00589ae28aa0d7d33bf7f, part: 2}
-          - {what: graal-refuse, repo: graal, sha: 2557f78a0b06cf6309c00589ae28aa0d7d33bf7f, part: 3}
-          - {what: graal-purity, repo: graal, sha: 57ef48aba6ca97f532283218d97af4e9e8fb16b3, part: 0}
-          - {what: graal-purity, repo: graal, sha: 57ef48aba6ca97f532283218d97af4e9e8fb16b3, part: 1}
-          - {what: graal-purity, repo: graal, sha: 57ef48aba6ca97f532283218d97af4e9e8fb16b3, part: 2}
-          - {what: graal-purity, repo: graal, sha: 57ef48aba6ca97f532283218d97af4e9e8fb16b3, part: 3}
+          - {what: java-refuse, repo: java, sha: ae8d30054029e104fdf7524904fbae2ffff331b4, part: 0}
+          - {what: java-refuse, repo: java, sha: ae8d30054029e104fdf7524904fbae2ffff331b4, part: 1}
+          - {what: java-refuse, repo: java, sha: ae8d30054029e104fdf7524904fbae2ffff331b4, part: 2}
+          - {what: java-refuse, repo: java, sha: ae8d30054029e104fdf7524904fbae2ffff331b4, part: 3}
+          - {what: java-purity, repo: java, sha: cb26970afb7bdc1fbaa40d99c66038093476f835, part: 0}
+          - {what: java-purity, repo: java, sha: cb26970afb7bdc1fbaa40d99c66038093476f835, part: 1}
+          - {what: java-purity, repo: java, sha: cb26970afb7bdc1fbaa40d99c66038093476f835, part: 2}
+          - {what: java-purity, repo: java, sha: cb26970afb7bdc1fbaa40d99c66038093476f835, part: 3}
+          - {what: graal-refuse, repo: graal, sha: ce031f51142a3dea0afcd26d303fbeab4326aac3, part: 0}
+          - {what: graal-refuse, repo: graal, sha: ce031f51142a3dea0afcd26d303fbeab4326aac3, part: 1}
+          - {what: graal-refuse, repo: graal, sha: ce031f51142a3dea0afcd26d303fbeab4326aac3, part: 2}
+          - {what: graal-refuse, repo: graal, sha: ce031f51142a3dea0afcd26d303fbeab4326aac3, part: 3}
+          - {what: graal-purity, repo: graal, sha: 4e22369083c51f8d72e966881fd559a26fcb13ea, part: 0}
+          - {what: graal-purity, repo: graal, sha: 4e22369083c51f8d72e966881fd559a26fcb13ea, part: 1}
+          - {what: graal-purity, repo: graal, sha: 4e22369083c51f8d72e966881fd559a26fcb13ea, part: 2}
+          - {what: graal-purity, repo: graal, sha: 4e22369083c51f8d72e966881fd559a26fcb13ea, part: 3}
     steps:
     - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
       with: {version: '25.3', java-version: '25', distribution: graalvm}
@@ -44,3 +44,32 @@ jobs:
         echo "OBS exit=$rc classes=$(wc -l < "$RUNNER_TEMP/inc") $(grep -E 'Tests run:.*Failures:' "$RUNNER_TEMP/log" | tail -1)"
         { grep -E '^\[ERROR\]' "$RUNNER_TEMP/log" || true; } | grep -E 'E_SIGNATURE|:[0-9]+|Test\.' | cut -c1-330 | sort -u | head -400 | sed 's/^/OBS /'
         exit $rc
+  cl:
+    name: cl-${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+        - 0
+        - 1
+        - 2
+        - 3
+        - units
+        - guests
+    steps:
+    - env:
+        SHA: 575f5af89860c4e25214afa8f6158239259156bd
+      run: 'git init -q src && cd src
+
+        git fetch -q --depth 1 https://github.com/atto-lang/atto-source.cranelift.git $SHA
+
+        git checkout -q --detach FETCH_HEAD; test "$(git rev-parse HEAD)" = $SHA
+
+        '
+    - run: sudo apt-get update -qq && sudo apt-get install -y -qq libsqlite3-dev
+    - working-directory: src
+      env:
+        PART: ${{ matrix.part }}
+      run: "L=$RUNNER_TEMP/log; rc=0\ncase $PART in\nunits) cargo test --locked --no-fail-fast --lib --bins --examples >$L 2>&1 || rc=$?;;\nguests)\n  cargo build --locked --bin orescranelift >$L 2>&1 || rc=$?\n  N=$RUNNER_TEMP/native; git init -q $N; git -C $N fetch -q --depth=1 https://github.com/atto-lang/atto-source.llvm.git 5129e45896a7f960e57dba126d6dba64d4e4bc49; git -C $N checkout -q FETCH_HEAD -- src/main/cpp/oreslang/runtime; runtime=$N/src/main/cpp/oreslang/runtime\n  for t in identity named_arguments; do python3 tests/native_nominal_$t.py $([ $t = named_arguments ] && echo --backend cranelift) --compiler target/debug/orescranelift --runtime \"$runtime\" >>$L 2>&1 && echo \"OBS guest $t ok\" || { rc=1; echo \"OBS guest $t FAILED\"; }; done\n  node --test tests/*.test.mjs >$L.n 2>&1 || true; grep -E \"^. (tests|pass|fail) \" $L.n | sed 's/^/OBS node /'; grep -E \"^not ok|^\u2716\" $L.n | sort -u | sed 's/^/OBS /' | head -40\n  tail -20 $L | sed 's/^/OBS /';;\n*) T=$(ls tests/*.rs | xargs -n1 basename | sed 's/\\.rs$//' | sort | awk \"NR%4==$PART{print \\\"--test \\\" \\$0}\"); cargo test --locked --no-fail-fast $T >$L 2>&1 || rc=$?;;\nesac\necho \"OBS exit=$rc groups=$(grep -c '^test result: ok' $L || true) passed=$(grep -cE '^test .* ok$' $L || true)\"\ngrep -E '^test .* FAILED|^error' $L | sort -u | sed 's/^/OBS /' | head -80\ngrep -A8 -E '^---- .* stdout ----' $L | cut -c1-300 | head -200\nexit $rc\n"
