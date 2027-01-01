@@ -5,10 +5,10 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: field-receivers
+  group: field-receivers-${{ github.ref }}
   cancel-in-progress: true
 env:
-  CASES: de78fb2375e26f23291fe694e738995b2279e157
+  CASES: 8f7ca8e431570572876ea83389b99d1273f64eb3
 
 jobs:
   rust:
@@ -45,7 +45,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: atto-lang/atto-source.js
-          ref: 7293b846ddbb6cdd1204504b32aad0461b6fe348
+          ref: d85a57a5f21df9db0b0c57941733209b6d0865a7
           persist-credentials: false
       - name: Record the commit under test
         run: echo "atto-source.js $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -181,7 +181,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [7293b846ddbb6cdd1204504b32aad0461b6fe348, aa9a9c52ef68d59144c97023e5353d77163d50d1]
+        ref: [d85a57a5f21df9db0b0c57941733209b6d0865a7, aa9a9c52ef68d59144c97023e5353d77163d50d1]
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
