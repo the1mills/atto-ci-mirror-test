@@ -1,0 +1,21 @@
+name: forge1400 philox-scalar-guest
+'on':
+  push:
+    branches:
+    - '**'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: 2370b55f3d4bfba6ea92639c9fdde266c03c5972
+        persist-credentials: false
+        repository: atto-lang/atto-source.forge
+    - name: Build compiler and execute native guest
+      env:
+        EXPECTED_HEAD: 2370b55f3d4bfba6ea92639c9fdde266c03c5972
+      run: "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = \"$EXPECTED_HEAD\"\ngit rev-parse 'HEAD^{tree}'\ntest \"$(git hash-object tests/fixtures/philox-word-at-v1.atto)\" = 500cbc027458e0b548e4b2118e6050b7ba016f54\ntest \"$(git hash-object tests/fixtures/philox-word-at-budgeted.atto)\" = c0e74b7237e77559d21c06b9f655d9f5cf765290\ncmake -S . -B \"$RUNNER_TEMP/build\" -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release\ncmake --build \"$RUNNER_TEMP/build\" --target oresforge --parallel 2\nsha256sum \"$RUNNER_TEMP/build/oresforge\"\nwork=\"$(mktemp -d)\"\ntrap 'rm -rf -- \"$work\"' EXIT\n\"$RUNNER_TEMP/build/oresforge\" emit-call-asm x86_64 \"$PWD/tests/fixtures/philox-word-at-budgeted.atto\" > \"$work/guest.s\"\ntest -s \"$work/guest.s\"\ncat > \"$work/driver.c\" <<'EOF'\n#include <stdint.h>\nstruct outcome { int64_t value; uint64_t tag,effect; };\nextern void oresforge_entry_effect(struct outcome*);\nint main(void) {\n    struct outcome o={0,1,1};\n    oresforge_entry_effect(&o);\n    return o.value!=42 || o.tag || o.effect;\n}\nEOF\ncc -c \"$work/guest.s\" -o \"$work/guest.o\"\ntest -z \"$(nm -u \"$work/guest.o\")\"\nfor opt in 0 2; do\n  cc -std=c11 \"-O$opt\" \"$work/driver.c\" \"$work/guest.o\" -o \"$work/guest-O$opt\"\n  timeout 30s \"$work/guest-O$opt\"\n  sha256sum \"$work/guest-O$opt\"\n  echo \"PHILOX_BUDGETED_SCALAR_PASS cases=26 driver-O$opt\"\ndone\ngit diff --exit-code HEAD --\n"

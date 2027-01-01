@@ -1,0 +1,45 @@
+name: forge1400 conditional-return-native
+'on':
+  push:
+    branches:
+    - '**'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        cc:
+        - gcc
+        - clang
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: 2370b55f3d4bfba6ea92639c9fdde266c03c5972
+        persist-credentials: false
+        repository: atto-lang/atto-source.forge
+    - name: Bind and build exact compiler
+      env:
+        EXPECTED: 2370b55f3d4bfba6ea92639c9fdde266c03c5972
+      run: 'set -eux
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED"
+
+        test "$(git write-tree)" = "$(git rev-parse HEAD^{tree})"
+
+        test -z "$(git status --porcelain)"
+
+        git rev-parse HEAD ''HEAD^{tree}''
+
+        cmake -S . -B build-return -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
+
+        cmake --build build-return --target oresforge --parallel 2
+
+        '
+    - name: Execute native guests and rejected source controls
+      env:
+        CC: ${{ matrix.cc }}
+      run: "set -euo pipefail\nnode tests/conditional_return_native_guest.mjs build-return/oresforge\ntest \"$(git hash-object tests/fixtures/conditional-return-selector-corpus.mjs)\" = f65c58970c2e23335c03660e8fe96a0bf2b94b58\ntest \"$(git hash-object tests/fixtures/conditional-return-selector-corpus.test.mjs)\" = e297d03f3c71e6ede5f64e1f1d69fe65dcaf1b70\nnode --test tests/fixtures/conditional-return-selector-corpus.test.mjs\nnode tests/conditional_selector_native_guest.mjs build-return/oresforge\npython3 tests/pure_conditionals_native.py build-return/oresforge\nif [ \"$CC\" = gcc ]; then\n  python3 tests/pure_conditionals.py\nfi\n"

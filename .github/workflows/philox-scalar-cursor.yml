@@ -1,0 +1,31 @@
+name: forge1400 philox-scalar-cursor
+'on':
+  push:
+    branches:
+    - '**'
+permissions:
+  contents: read
+jobs:
+  guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: 2370b55f3d4bfba6ea92639c9fdde266c03c5972
+        persist-credentials: false
+        repository: atto-lang/atto-source.forge
+    - name: Compile and execute cursor sequences
+      env:
+        EXPECTED_HEAD: 2370b55f3d4bfba6ea92639c9fdde266c03c5972
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        git rev-parse ''HEAD^{tree}''
+
+        bash tests/run-philox-scalar-cursor.sh | tee "$RUNNER_TEMP/cursor-receipt"
+
+        grep -Fx ''PHILOX_SCALAR_CURSOR_ALL_PASS words=23 sequences=3'' "$RUNNER_TEMP/cursor-receipt"
+
+        '

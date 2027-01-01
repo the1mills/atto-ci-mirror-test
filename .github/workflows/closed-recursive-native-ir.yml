@@ -1,0 +1,49 @@
+name: forge1400 closed-recursive-native-ir
+'on':
+  push:
+    branches:
+    - '**'
+permissions:
+  contents: read
+jobs:
+  native-guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        cxx:
+        - g++
+        - clang++
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: 2370b55f3d4bfba6ea92639c9fdde266c03c5972
+        persist-credentials: false
+        repository: atto-lang/atto-source.forge
+    - name: Verify exact source and run native emitter/guest controls
+      env:
+        EXPECTED_HEAD: 2370b55f3d4bfba6ea92639c9fdde266c03c5972
+        CXX: ${{ matrix.cxx }}
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        test -z "$(git status --porcelain --untracked-files=all)"
+
+        git rev-parse HEAD^{tree}
+
+        "$CXX" --version
+
+        bash tests/closed_recursive_stage_guest.sh
+
+        bash tests/closed_recursive_pipeline_guest.sh
+
+        cmake -S . -B "$RUNNER_TEMP/forge-recursive-cli" -DCMAKE_CXX_COMPILER="$CXX" -DATTO_FORGE_SANITIZERS=ON
+
+        cmake --build "$RUNNER_TEMP/forge-recursive-cli" --target forge_scalar --parallel 2
+
+        FORGE_SCALAR="$RUNNER_TEMP/forge-recursive-cli/forge_scalar" python3 tests/closed_recursive_source_guest.py
+
+        test -z "$(git status --porcelain --untracked-files=all)"
+
+        '

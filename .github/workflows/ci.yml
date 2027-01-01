@@ -1,0 +1,126 @@
+name: forge1400 ci
+'on':
+  push:
+    branches:
+    - '**'
+permissions:
+  contents: read
+jobs:
+  source-free-codeowners-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: 2370b55f3d4bfba6ea92639c9fdde266c03c5972
+        persist-credentials: false
+        clean: true
+        repository: atto-lang/atto-source.forge
+    - name: Verify exact checkout for source-free CODEOWNERS policy test
+      shell: bash
+      env:
+        EXPECTED_HEAD: 2370b55f3d4bfba6ea92639c9fdde266c03c5972
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        test -z "$(git status --porcelain)"
+
+        echo "CODEOWNERS_CONTRACT_SOURCE_HEAD=$EXPECTED_HEAD"
+
+        echo "CODEOWNERS_CONTRACT_SOURCE_TREE=$(git rev-parse ''HEAD^{tree}'')"
+
+        '
+    - name: Test independent trusted-runner CODEOWNERS (source-free)
+      run: python3 -m unittest discover -s verification -p test_source_local_codeowners.py -v
+  sanitizers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: 2370b55f3d4bfba6ea92639c9fdde266c03c5972
+        persist-credentials: false
+        repository: atto-lang/atto-source.forge
+    - name: Verify exact source commit and Git tree
+      env:
+        EXPECTED_HEAD: 2370b55f3d4bfba6ea92639c9fdde266c03c5972
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        git diff --quiet --exit-code
+
+        echo "EXACT_SOURCE_COMMIT=$(git rev-parse HEAD)"
+
+        echo "EXACT_SOURCE_TREE=$(git rev-parse HEAD^{tree})"
+
+        '
+    - name: Configure ASan and UBSan
+      run: cmake -S . -B build-sanitized -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS="-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+    - name: Compile
+      run: cmake --build build-sanitized --parallel 2
+    - name: Execute sanitized regressions
+      env:
+        ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+        UBSAN_OPTIONS: halt_on_error=1
+      run: ctest --test-dir build-sanitized --output-on-failure
+  fuzz-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: 2370b55f3d4bfba6ea92639c9fdde266c03c5972
+        persist-credentials: false
+        repository: atto-lang/atto-source.forge
+    - name: Verify exact source commit and Git tree
+      env:
+        EXPECTED_HEAD: 2370b55f3d4bfba6ea92639c9fdde266c03c5972
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        git diff --quiet --exit-code
+
+        echo "EXACT_SOURCE_COMMIT=$(git rev-parse HEAD)"
+
+        echo "EXACT_SOURCE_TREE=$(git rev-parse HEAD^{tree})"
+
+        '
+    - name: Configure instrumented libFuzzer
+      run: cmake -S . -B build-fuzz -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=OFF -DORESFORGE_FUZZ=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+    - name: Compile instrumented frontend and actor mailbox fuzz targets
+      run: cmake --build build-fuzz --target oresforge_fuzz oresforge_mailbox_fuzz --parallel 2
+    - name: Deterministic bounded frontend fuzz corpus regression
+      run: ./build-fuzz/oresforge_fuzz -runs=3000 -max_len=4096 -timeout=3 -rss_limit_mb=1024 verification/fuzz-corpus
+    - name: Differential actor mailbox fuzz regression
+      env:
+        ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+        UBSAN_OPTIONS: halt_on_error=1
+      run: ./build-fuzz/oresforge_mailbox_fuzz -runs=3000 -max_len=4096 -timeout=3 -rss_limit_mb=1024 -seed=20261016
+  mailbox-thread-safety:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: 2370b55f3d4bfba6ea92639c9fdde266c03c5972
+        persist-credentials: false
+        repository: atto-lang/atto-source.forge
+    - name: Prove exact Oreslang PR-head checkout (not merge ref)
+      shell: bash
+      env:
+        EXPECTED_HEAD: 2370b55f3d4bfba6ea92639c9fdde266c03c5972
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        git rev-parse ''HEAD^{tree}''
+
+        '
+    - name: GCC ThreadSanitizer on actual actor mailbox concurrency
+      shell: bash
+      run: "set -euo pipefail\ng++ -std=c++20 -O1 -g -pthread -Wall -Wextra -Wconversion -Werror \\\n  -fno-omit-frame-pointer -fsanitize=thread -I. \\\n  runtime/actor.cpp verification/actor_mailbox_concurrency.cpp \\\n  -o \"$RUNNER_TEMP/oresforge-mailbox-tsan\"\nfor i in 1 2 3; do\n  TSAN_OPTIONS=halt_on_error=1 \"$RUNNER_TEMP/oresforge-mailbox-tsan\"\ndone\n"
