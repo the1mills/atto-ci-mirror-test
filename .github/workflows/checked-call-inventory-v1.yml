@@ -1,0 +1,26 @@
+name: Independent checked call inventory v1
+on:
+  pull_request:
+permissions:
+  contents: read
+# A newer push to a branch or pull request replaces the older run. Runs on main are kept.
+concurrency:
+  group: checked-call-inventory-v1-${{ contains(fromJSON('["push","pull_request"]'), github.event_name) && github.ref != 'refs/heads/main' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: atto-lang/atto-platform-conformance
+          ref: 4aa52da41a294864e238725f1ad9162ed1c48b2f
+      - run: node --test formal/checked-call-inventory-v1.test.mjs
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends z3
+      - run: |
+          set -eu
+          actual="$(z3 formal/CheckedCallInventoryConservationV1.smt2)"
+          expected="$(printf '%s\n' unsat unsat unsat sat sat sat sat)"
+          printf '%s\n' "$actual"
+          test "$actual" = "$expected"

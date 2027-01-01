@@ -1,0 +1,33 @@
+name: AOT target profile shape only (NOT executable release evidence)
+on:
+  pull_request:
+permissions:
+  contents: read
+# A newer push to a branch or pull request replaces the older run. Runs on main are kept.
+concurrency:
+  group: aot-release-target-profiles-v1-${{ contains(fromJSON('["push","pull_request"]'), github.event_name) && github.ref != 'refs/heads/main' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  target-profile-source-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-platform-conformance
+          persist-credentials: false
+          ref: 4aa52da41a294864e238725f1ad9162ed1c48b2f
+      - name: Bind exact Git source head
+        env:
+          EXPECTED_HEAD: 4aa52da41a294864e238725f1ad9162ed1c48b2f
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test -z "$(git status --porcelain)"
+          echo "head=$EXPECTED_HEAD tree=$(git rev-parse 'HEAD^{tree}')"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Run source-only target profile negatives
+        run: node --test tests/aot-release-target-profiles-v1.test.mjs
