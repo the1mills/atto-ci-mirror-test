@@ -1,0 +1,238 @@
+name: shared programs every compiler must refuse
+'on':
+- push
+permissions:
+  contents: read
+jobs:
+  rs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - name: Clone exact public commits anonymously
+      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.rs.git dd773b3d892c002d4b7a2787cea611d76920f58e && git -C src checkout -q --detach FETCH_HEAD
+
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 3dfe0fa17ca013234a28e770530ad5895845fa60 && git -C conf checkout -q --detach FETCH_HEAD
+
+        '
+    - working-directory: src
+      run: 'set -euo pipefail
+
+        cargo build --release --locked --bin attoc 2>&1 | tail -2
+
+        '
+    - run: 'set -euo pipefail
+
+        node conf/bin/must-refuse-v1.mjs rs "src/target/release/attoc" | sed "s/^/OBS /"
+
+        '
+  js:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - name: Clone exact public commits anonymously
+      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.js.git 5afc1c0ee462611f255eaf3fecdde724ea7d59b9 && git -C src checkout -q --detach FETCH_HEAD
+
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 3dfe0fa17ca013234a28e770530ad5895845fa60 && git -C conf checkout -q --detach FETCH_HEAD
+
+        '
+    - working-directory: src
+      run: 'set -euo pipefail
+
+        true
+
+        '
+    - run: 'set -euo pipefail
+
+        node conf/bin/must-refuse-v1.mjs js "src" | sed "s/^/OBS /"
+
+        '
+  llvm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - name: Clone exact public commits anonymously
+      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.llvm.git 3bfca4f8eabc36f2156727e3b56937ca91640e4b && git -C src checkout -q --detach FETCH_HEAD
+
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 3dfe0fa17ca013234a28e770530ad5895845fa60 && git -C conf checkout -q --detach FETCH_HEAD
+
+        '
+    - working-directory: src
+      run: 'set -euo pipefail
+
+        sudo apt-get update -qq && sudo apt-get install -y -qq clang lld llvm-dev cmake ninja-build >/dev/null
+
+        cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DLLVM_DIR="$(llvm-config --cmakedir)" >/dev/null
+
+        cmake --build build --target oreslang-llvmc --parallel 4 2>&1 | tail -2
+
+        '
+    - run: 'set -euo pipefail
+
+        node conf/bin/must-refuse-v1.mjs llvm "src/build/oreslang-llvmc" | sed "s/^/OBS /"
+
+        '
+  cranelift:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - name: Clone exact public commits anonymously
+      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.cranelift.git b9cedc4e2def70fa0bdce02d7a5cfe51b6b400e2 && git -C src checkout -q --detach FETCH_HEAD
+
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 3dfe0fa17ca013234a28e770530ad5895845fa60 && git -C conf checkout -q --detach FETCH_HEAD
+
+        '
+    - working-directory: src
+      run: 'set -euo pipefail
+
+        cargo build --locked 2>&1 | tail -2
+
+        '
+    - run: 'set -euo pipefail
+
+        node conf/bin/must-refuse-v1.mjs cranelift "src/target/debug/orescranelift" | sed "s/^/OBS /"
+
+        '
+  net:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+      with:
+        dotnet-version: 10.0.x
+    - name: Clone exact public commits anonymously
+      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.net.git 1644253ed95d9d305e71c16a998474bba1014b09 && git -C src checkout -q --detach FETCH_HEAD
+
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 3dfe0fa17ca013234a28e770530ad5895845fa60 && git -C conf checkout -q --detach FETCH_HEAD
+
+        '
+    - working-directory: src
+      run: 'set -euo pipefail
+
+        sudo apt-get update -qq && sudo apt-get install -y -qq clang zlib1g-dev >/dev/null
+
+        dotnet publish compiler/Ores.Net.Compiler/Ores.Net.Compiler.csproj -c Release -r linux-x64 -o out 2>&1 | tail -2
+
+        '
+    - run: 'set -euo pipefail
+
+        node conf/bin/must-refuse-v1.mjs net "src/out/oresnet" | sed "s/^/OBS /"
+
+        '
+  java:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+      with:
+        version: '25.3'
+        java-version: '25'
+        distribution: graalvm
+    - name: Clone exact public commits anonymously
+      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.java.git ac7f6a87bd7834367ab0cbbd7f9e0aad77dd86e8 && git -C src checkout -q --detach FETCH_HEAD
+
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 3dfe0fa17ca013234a28e770530ad5895845fa60 && git -C conf checkout -q --detach FETCH_HEAD
+
+        '
+    - working-directory: src
+      run: 'set -euo pipefail
+
+        mvn -B -ntp -q -DskipTests package
+
+        mvn -B -ntp -q dependency:build-classpath -Dmdep.outputFile=target/cp.txt
+
+        '
+    - run: 'set -euo pipefail
+
+        node conf/bin/must-refuse-v1.mjs java "$PWD/src/target/classes:$(cat src/target/cp.txt)" | sed "s/^/OBS /"
+
+        '
+  forge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - name: Clone exact public commits anonymously
+      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.forge.git 77bc44bdf8823aac5880d65aa3980351a463be89 && git -C src checkout -q --detach FETCH_HEAD
+
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 3dfe0fa17ca013234a28e770530ad5895845fa60 && git -C conf checkout -q --detach FETCH_HEAD
+
+        '
+    - working-directory: src
+      run: 'set -euo pipefail
+
+        cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >/dev/null
+
+        cmake --build build --target forge_scalar --parallel 4 2>&1 | tail -2
+
+        '
+    - run: 'set -euo pipefail
+
+        node conf/bin/must-refuse-v1.mjs forge "src/build/forge_scalar" | sed "s/^/OBS /"
+
+        '
+  graal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+      with:
+        version: '25.3'
+        java-version: '25'
+        distribution: graalvm
+    - name: Clone exact public commits anonymously
+      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.graal.git 8e6426e1922f0a6e748d2d275c2301e9f141eb69 && git -C src checkout -q --detach FETCH_HEAD
+
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 3dfe0fa17ca013234a28e770530ad5895845fa60 && git -C conf checkout -q --detach FETCH_HEAD
+
+        '
+    - working-directory: src
+      run: 'set -euo pipefail
+
+        mvn -B -ntp -q -DskipTests package
+
+        mvn -B -ntp -q dependency:build-classpath -Dmdep.outputFile=target/cp.txt
+
+        '
+    - run: 'set -euo pipefail
+
+        node conf/bin/must-refuse-v1.mjs graal "$PWD/src/target/classes:$(cat src/target/cp.txt)" | sed "s/^/OBS /"
+
+        '
+  llvm-nominal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - name: Clone exact public commits anonymously
+      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.llvm.git 3bfca4f8eabc36f2156727e3b56937ca91640e4b && git -C src checkout -q --detach FETCH_HEAD
+
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 3dfe0fa17ca013234a28e770530ad5895845fa60 && git -C conf checkout -q --detach FETCH_HEAD
+
+        '
+    - working-directory: src
+      run: 'set -euo pipefail
+
+        cargo build --locked --manifest-path nominal-compiler/Cargo.toml --bin atto-llvm 2>&1 | tail -3
+
+        '
+    - run: 'set -euo pipefail
+
+        node conf/bin/must-refuse-v1.mjs llvm-nominal "src/nominal-compiler/target/debug/atto-llvm" | sed "s/^/OBS /"
+
+        '
+  suite-branch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+    - run: 'git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 3dfe0fa17ca013234a28e770530ad5895845fa60 && git -C conf checkout -q --detach FETCH_HEAD
+
+        '
+    - working-directory: conf
+      run: "npm test > ../t.log 2>&1 || true\ngrep -E '^(# |\u2139 )(tests|pass|fail|skipped)' ../t.log | sed 's/^/OBS /'\ngrep -E '^ *(not ok|\u2716) ' ../t.log | sed -E 's/ \\([0-9.]+ms\\)//; s/not ok [0-9]+/not ok/' | sort -u | sed 's/^/OBS /'\n"
+  suite-main:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+    - run: 'git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git fa2979f10240d8f2f872377ed1fcea67d5b82868 && git -C conf checkout -q --detach FETCH_HEAD
+
+        '
+    - working-directory: conf
+      run: "npm test > ../t.log 2>&1 || true\ngrep -E '^(# |\u2139 )(tests|pass|fail|skipped)' ../t.log | sed 's/^/OBS /'\ngrep -E '^ *(not ok|\u2716) ' ../t.log | sed -E 's/ \\([0-9.]+ms\\)//; s/not ok [0-9]+/not ok/' | sort -u | sed 's/^/OBS /'\n"
