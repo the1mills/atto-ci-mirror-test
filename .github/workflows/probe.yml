@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false, path: carrier }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: { persist-credentials: false, repository: atto-lang/atto-source.java, ref: 09168f9a71, path: src, fetch-depth: 0 }
+        with: { persist-credentials: false, repository: atto-lang/atto-source.java, ref: 09168f9a7157659e0c6987e8d681208051d813f2, path: src, fetch-depth: 0 }
       - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
         with: { version: '25.3', java-version: '25', distribution: 'graalvm', github-token: "${{ secrets.GITHUB_TOKEN }}", cache: maven }
       - name: Build
