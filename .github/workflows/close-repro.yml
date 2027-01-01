@@ -1,0 +1,36 @@
+name: actor runtime close repro
+on:
+  push:
+    branches: [ci/atto-source-java-b561fd2]
+permissions:
+  contents: read
+jobs:
+  test:
+    name: close-repro ${{ matrix.n }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with: {persist-credentials: false, path: carrier}
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with: {repository: atto-lang/atto-source.java, ref: b561fd237c74f05bd3fffbda1767233ce736052f, persist-credentials: false, path: src}
+    - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+      with: {version: '25.3', java-version: '25', distribution: graalvm, github-token: "${{ secrets.GITHUB_TOKEN }}", cache: maven}
+    - name: Build
+      working-directory: src
+      run: |
+        mvn -B -ntp -q -DskipTests test-compile
+        mvn -B -ntp -q dependency:build-classpath -Dmdep.outputFile=cp.txt -Dmdep.includeScope=test
+        mkdir -p rep && javac -nowarn -d rep -cp "target/classes:target/test-classes:$(cat cp.txt)" ../carrier/repro/*.java
+    - name: Loop the test and dump threads when close fails
+      working-directory: src
+      run: |
+        run() { timeout 400 java --enable-native-access=ALL-UNNAMED -Dores.runtime.carriers=native -cp "rep:target/classes:target/test-classes:$(cat cp.txt)" dev.oreslang.runtime.Loop 300 "$1" > "$2.txt" 2>&1 || true; }
+        b=busyPoolWorkerHoldsUpOnlyItselfAndCanBeRetried
+        run $b r1 & run $b r2 & run $b r3 & run $b r4 & run $b r5 & run poolKeepsEachWorkersStateAndStartsNewWorkersOnTheNewCode r6 & wait
+        for f in r?.txt; do echo "=== $f"; grep -E '^(RUNS|LATER|CLOSE-FAIL|OTHER)' $f | sort | uniq -c | head; done
+        for f in r?.txt; do grep -A400 -m1 '^CLOSE-FAIL' $f || true; done
