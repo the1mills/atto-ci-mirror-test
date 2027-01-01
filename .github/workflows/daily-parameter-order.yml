@@ -1,9 +1,12 @@
 name: Daily parameter order check
-# Runs the twelve programs in atto-platform-conformance fixtures/parameter-order-v1
-# on the newest main of every atto-lang compiler. Each compiler repository has the
-# same check, but atto-lang runs often end without starting a job.
+# Runs two sets of programs from atto-platform-conformance on the newest main of
+# every atto-lang compiler: the twelve in fixtures/parameter-order-v1, and the
+# fourteen in fixtures/field-receivers-v1 (methods outside a class with fields).
+# The compiler repositories have similar checks, but atto-lang runs often end
+# without starting a job.
 # The commands are copied from shared-parameter-order.yml in each compiler
-# repository, and from ci.yml in atto-source.graal.
+# repository, and from ci.yml in atto-source.graal. The field programs use the same
+# command, except in .NET, which runs them in its mode for classes with fields.
 on:
   schedule:
     - cron: '17 11 * * *'
@@ -16,8 +19,8 @@ concurrency:
   group: daily-parameter-order-${{ github.ref }}
   cancel-in-progress: true
 env:
-  # The commit of atto-platform-conformance that the compiler repositories use.
-  CASES: b35cf247913520634e1bf8bf2be173e3f9ff0f34
+  # The commit of atto-platform-conformance that holds both sets.
+  CASES: 36f94014ab41e39fc664893bec464b8ef1e6baf6
 
 jobs:
   rust:
@@ -39,6 +42,7 @@ jobs:
           sparse-checkout: |
             bin
             fixtures/parameter-order-v1
+            fixtures/field-receivers-v1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
@@ -46,6 +50,9 @@ jobs:
         run: cargo +stable build --locked --bin attoc
       - name: Run the twelve shared programs
         run: node conformance/bin/std-async-composition-v1.mjs --backend rust --suite parameter-order-v1 -- node scripts/run-guest-main.mjs target/debug/attoc
+      - name: Run the fourteen field programs
+        if: ${{ !cancelled() }}
+        run: node conformance/bin/std-async-composition-v1.mjs --backend rust --suite field-receivers-v1 -- node scripts/run-guest-main.mjs target/debug/attoc
 
   js:
     runs-on: ubuntu-24.04
@@ -66,11 +73,15 @@ jobs:
           sparse-checkout: |
             bin
             fixtures/parameter-order-v1
+            fixtures/field-receivers-v1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
       - name: Run the twelve shared programs
         run: node conformance/bin/std-async-composition-v1.mjs --backend js --suite parameter-order-v1 -- node scripts/run-guest-main.mjs
+      - name: Run the fourteen field programs
+        if: ${{ !cancelled() }}
+        run: node conformance/bin/std-async-composition-v1.mjs --backend js --suite field-receivers-v1 -- node scripts/run-guest-main.mjs
 
   llvm:
     runs-on: ubuntu-24.04
@@ -91,6 +102,7 @@ jobs:
           sparse-checkout: |
             bin
             fixtures/parameter-order-v1
+            fixtures/field-receivers-v1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
@@ -104,6 +116,9 @@ jobs:
           cmake --build "$RUNNER_TEMP/build" --target oreslang-llvmc -j4
       - name: Run the twelve shared programs
         run: node conformance/bin/std-async-composition-v1.mjs --backend llvm --suite parameter-order-v1 -- scripts/run-guest-main.sh "$RUNNER_TEMP/build/oreslang-llvmc" clang-18
+      - name: Run the fourteen field programs
+        if: ${{ !cancelled() }}
+        run: node conformance/bin/std-async-composition-v1.mjs --backend llvm --suite field-receivers-v1 -- scripts/run-guest-main.sh "$RUNNER_TEMP/build/oreslang-llvmc" clang-18
 
   graal:
     runs-on: ubuntu-24.04
@@ -124,6 +139,7 @@ jobs:
           sparse-checkout: |
             bin
             fixtures/parameter-order-v1
+            fixtures/field-receivers-v1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
@@ -138,6 +154,12 @@ jobs:
       - name: Run the twelve shared programs
         run: >-
           node conformance/bin/std-async-composition-v1.mjs --backend java --suite parameter-order-v1 -- 
+          java --enable-native-access=ALL-UNNAMED -Dpolyglot.engine.WarnInterpreterOnly=false
+          -cp "$PWD/target/classes:$(cat target/shared-stdlib-classpath)" dev.oreslang.launcher.OresMain
+      - name: Run the fourteen field programs
+        if: ${{ !cancelled() }}
+        run: >-
+          node conformance/bin/std-async-composition-v1.mjs --backend java --suite field-receivers-v1 -- 
           java --enable-native-access=ALL-UNNAMED -Dpolyglot.engine.WarnInterpreterOnly=false
           -cp "$PWD/target/classes:$(cat target/shared-stdlib-classpath)" dev.oreslang.launcher.OresMain
 
@@ -160,6 +182,7 @@ jobs:
           sparse-checkout: |
             bin
             fixtures/parameter-order-v1
+            fixtures/field-receivers-v1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
@@ -171,11 +194,18 @@ jobs:
           dotnet build compiler/Ores.Net.Compiler -c Release -o "$RUNNER_TEMP/oresnet"
           dotnet build compiler/Atto.Cil.Compiler -c Release -o "$RUNNER_TEMP/atto-cil"
           dotnet build verification/GuestMain -c Release -o "$RUNNER_TEMP/host"
+          dotnet build runtime/Ores.Net.Runtime.Http -c Release -o "$RUNNER_TEMP/runtime"
       - name: Run the twelve shared programs with oresnet
         run: node conformance/bin/std-async-composition-v1.mjs --backend net --suite parameter-order-v1 -- node scripts/run-guest-main.mjs "$RUNNER_TEMP/oresnet" "$RUNNER_TEMP/host"
       - name: Run the twelve shared programs with atto-cil
         if: ${{ !cancelled() }}
         run: node conformance/bin/std-async-composition-v1.mjs --backend net --suite parameter-order-v1 -- node scripts/run-guest-main.mjs "$RUNNER_TEMP/atto-cil" "$RUNNER_TEMP/host"
+      - name: Run the twelve shared programs as owned nominal programs
+        if: ${{ !cancelled() }}
+        run: node conformance/bin/std-async-composition-v1.mjs --backend net --suite parameter-order-v1 -- scripts/run-nominal-main.sh "$RUNNER_TEMP/oresnet" "$RUNNER_TEMP/runtime"
+      - name: Run the fourteen field programs
+        if: ${{ !cancelled() }}
+        run: node conformance/bin/std-async-composition-v1.mjs --backend net --suite field-receivers-v1 -- scripts/run-nominal-main.sh "$RUNNER_TEMP/oresnet" "$RUNNER_TEMP/runtime"
 
   cranelift:
     runs-on: ubuntu-24.04
@@ -196,6 +226,7 @@ jobs:
           sparse-checkout: |
             bin
             fixtures/parameter-order-v1
+            fixtures/field-receivers-v1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
@@ -218,3 +249,8 @@ jobs:
         env:
           ATTO_NATIVE_RUNTIME: ${{ github.workspace }}/native/src/main/cpp/oreslang/runtime
         run: node conformance/bin/std-async-composition-v1.mjs --backend cranelift --suite parameter-order-v1 -- sh "$PWD/scripts/run-nominal-main.sh" "$PWD/target/debug/orescranelift"
+      - name: Run the fourteen field programs
+        if: ${{ !cancelled() }}
+        env:
+          ATTO_NATIVE_RUNTIME: ${{ github.workspace }}/native/src/main/cpp/oreslang/runtime
+        run: node conformance/bin/std-async-composition-v1.mjs --backend cranelift --suite field-receivers-v1 -- sh "$PWD/scripts/run-nominal-main.sh" "$PWD/target/debug/orescranelift"
