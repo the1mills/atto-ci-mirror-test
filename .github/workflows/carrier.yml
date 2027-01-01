@@ -12,8 +12,8 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
         side:
-          - { name: head, sha: 4bd3558a0cc82cc2f6fead1684f998fa95746f77, tree: 4bada0b52e97926d8118615236cfd112d1f80745 }
-          - { name: main, sha: 4a3abd8ce94d5a4b9458fbc2983499b1dc14ece8, tree: f4f0d700f9e469407264d95272ae4a9ecc431359 }
+          - { name: head, sha: bb220755ad3247d66d601aed2be1a4c07e7bbc6d, tree: f4ab43c2185d48dfaf473cf6d73f3647b6ae881d }
+          - { name: main, sha: 362c71b735fd5177141a80e02ddea4cc2cdaa355, tree: c88fd3a5c1a74ca1a64dba819e40be31acdb8073 }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,6 +40,21 @@ jobs:
           ctest --test-dir build -I ${{ matrix.shard }},,4 -j3 --timeout 900 --output-junit "$RUNNER_TEMP/junit.xml" --output-on-failure > "$RUNNER_TEMP/ctest.log" 2>&1 || true
           sed -n '/tests passed/,$p' "$RUNNER_TEMP/ctest.log"
           test -s "$RUNNER_TEMP/junit.xml"
+      - name: Check out the shared extension cases
+        if: matrix.side.name == 'head' && matrix.shard == 1
+        uses: actions/checkout@v4
+        with:
+          repository: atto-lang/atto-platform-conformance
+          ref: acb1951baad5a25ba038136d59fbb8682d7965cc
+          path: shared-cases
+          persist-credentials: false
+      - name: Run the shared extension cases
+        if: matrix.side.name == 'head' && matrix.shard == 1
+        shell: bash
+        run: |
+          clang -O2 -c src/main/cpp/oreslang/runtime/NativeStringRegion.c -o "$RUNNER_TEMP/NativeStringRegion.o"
+          cd shared-cases/fixtures/extension-methods-v1
+          node run.mjs llvm.mjs "$GITHUB_WORKSPACE/build/oreslang-llvmc" clang "$RUNNER_TEMP/NativeStringRegion.o" | tee "$RUNNER_TEMP/shared-cases.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -48,4 +63,5 @@ jobs:
             ${{ runner.temp }}/junit.xml
             ${{ runner.temp }}/ctest.log
             ${{ runner.temp }}/build.log
+            ${{ runner.temp }}/shared-cases.log
           retention-days: 7
