@@ -1,27 +1,21 @@
-name: carrier atto-source.rs 178882ca2 real-compiler with the right job name
+name: carrier atto-source.rs main abcc5b2f6
 'on':
 - push
 permissions:
   contents: read
   actions: read
 jobs:
-  structs-real-compiler:
+  ci-real-compiler:
     runs-on: ubuntu-24.04
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       with:
-        repository: atto-lang/atto-source.rs
-        ref: 178882ca2876e985079b20ec0571b2b29f2c9420
         persist-credentials: false
-    - name: Verify pinned source tree
-      run: 'test "$(git rev-parse HEAD)" = 178882ca2876e985079b20ec0571b2b29f2c9420
-
-        test "$(git rev-parse ''HEAD^{tree}'')" = 2c66842f5d507f0619af7387defe59f1dcfc95fd
-
-        '
+        ref: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+        repository: atto-lang/atto-source.rs
     - name: Bind checkout to exact head/tree
       env:
-        EXPECTED_HEAD: 178882ca2876e985079b20ec0571b2b29f2c9420
+        EXPECTED_HEAD: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
       run: 'test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
 
         git rev-parse HEAD
@@ -297,12 +291,12 @@ jobs:
       env:
         ATTOC: target/release/attoc
         ATTO_EVIDENCE_DIR: dist/guest-evidence
-        ATTO_EVIDENCE_EXPECTED_HEAD: 178882ca2876e985079b20ec0571b2b29f2c9420
+        ATTO_EVIDENCE_EXPECTED_HEAD: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
       run: node tests/conformance.mjs
       if: ${{ !cancelled() }}
     - name: Independently recompile and execute guest evidence witness
       env:
-        ATTO_EVIDENCE_EXPECTED_HEAD: 178882ca2876e985079b20ec0571b2b29f2c9420
+        ATTO_EVIDENCE_EXPECTED_HEAD: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
       run: node tests/verify-guest-evidence.mjs dist/guest-evidence target/wasm32-unknown-unknown/release/atto_compiler.wasm
       if: ${{ !cancelled() }}
     - name: Shared scalar-v1 native vs wasm32 byte parity with guest execution
@@ -396,7 +390,7 @@ jobs:
     - name: Upload source-free guest execution CLAIM (NOT_CERTIFIED)
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: structs-atto-guest-evidence-178882ca2876e985079b20ec0571b2b29f2c9420
+        name: atto-guest-evidence-abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
         path: dist/guest-evidence/
         if-no-files-found: error
         retention-days: 14
@@ -404,9 +398,437 @@ jobs:
     - name: Publish verified compiler plus provenance
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: structs-atto-compiler-wasm32-178882ca2876e985079b20ec0571b2b29f2c9420
+        name: atto-compiler-wasm32-abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
         path: dist/
         if-no-files-found: error
         retention-days: 14
       if: ${{ !cancelled() }}
-    timeout-minutes: 180
+  ci-native-platform-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        persist-credentials: false
+        ref: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+        repository: atto-lang/atto-source.rs
+    - name: Execute native Cranelift platform core without substituting browser Wasm
+      env:
+        EXPECTED_HEAD: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        git rev-parse HEAD^{tree}
+
+        rustup toolchain install stable --profile minimal
+
+        cargo +stable test --locked --manifest-path native/Cargo.toml --test platform_core_v1 --test atto_scalar_java_llvm_v1 --test strict_aot_negative_cli --test declarative_exports --test checked_i64_ref_layout --test checked_i64_interprocedural --test source_byte_limit_cli --test declarative_export_trailing_boundary
+
+        '
+      if: ${{ !cancelled() }}
+  nominal-wasm-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+        persist-credentials: false
+        repository: atto-lang/atto-source.rs
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: 22.16.0
+    - run: rustup toolchain install 1.99.1 --profile minimal --component clippy,rustfmt
+    - run: cargo +1.99.1 fmt --check
+      working-directory: nominal/wasm
+    - run: cargo +1.99.1 clippy --locked --all-targets -- -D warnings
+      working-directory: nominal/wasm
+    - run: cargo +1.99.1 test --locked
+      working-directory: nominal/wasm
+  scoped-error-handle-abi-guests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EXPECTED_HEAD: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+        persist-credentials: false
+        repository: atto-lang/atto-source.rs
+    - name: Qualify private Error identity and existing unwind suite
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        test -z "$(git status --porcelain --untracked-files=all)"
+
+        git log -1 --format=''SOURCE_HEAD_TREE %H %T''
+
+        test "$(git hash-object tests/preview_defer_recover.rs)" = 4560634c14fecc43c0d1c772202934cc9227490e
+
+        test "$(git hash-object tests/defer_recover_guest.mjs)" = e4fe2e71e9d4a6359c89c64457304fa23d1e0279
+
+        test "$(git hash-object src/check/task_plan.rs)" = b5a9bc6f86fe607e18c8b0f97df5aa6aa3be960b
+
+        test "$(git hash-object src/check/task_plan/cleanup_slots.rs)" = 210c0fcb43c7eb089881b0155d866b1be242a142
+
+        test "$(git hash-object tests/bounded_scalar_array_dynamic.rs)" = ea8db20ee5d6f4ccd265c1d0666624be3c50d612
+
+        test "$(git hash-object tests/bounded_scalar_array_recovery.rs)" = 720ea035a7bcfeb63032ac2598cfc4d96049db86
+
+        test "$(git hash-object formal/error-lifetime-reference.mjs)" = 6b5f7a1bda82135e726a437388c228a29ccf6b69
+
+        node formal/error-lifetime-reference.mjs
+
+        test "$(git hash-object formal/error-root-arena-v1.smt2)" = 471994f3bc4c4ccd11d60a8b4cb30ef92ca47324
+
+        sudo apt-get update -qq
+
+        sudo apt-get install -y --no-install-recommends z3
+
+        z3 --version
+
+        timeout 30 z3 -smt2 formal/error-root-arena-v1.smt2 > "$RUNNER_TEMP/error-arena-smt.log" 2> "$RUNNER_TEMP/error-arena-smt.err"
+
+        test ! -s "$RUNNER_TEMP/error-arena-smt.err"
+
+        printf ''%s\n'' unsat unsat unsat unsat unsat sat sat sat | diff - "$RUNNER_TEMP/error-arena-smt.log"
+
+        cat "$RUNNER_TEMP/error-arena-smt.log"
+
+        test "$(git hash-object formal/error-scope-settlement-v1.smt2)" = 51c0121d4fbbf644e5845c54b90dcc9a296cd7b1
+
+        timeout 30 z3 -smt2 formal/error-scope-settlement-v1.smt2 > "$RUNNER_TEMP/error-exit-smt.log" 2> "$RUNNER_TEMP/error-exit-smt.err"
+
+        test ! -s "$RUNNER_TEMP/error-exit-smt.err"
+
+        printf ''%s\n'' unsat unsat unsat unsat sat sat sat | diff - "$RUNNER_TEMP/error-exit-smt.log"
+
+        cat "$RUNNER_TEMP/error-exit-smt.log"
+
+        test "$(git hash-object formal/error-owned-message-v1.smt2)" = f8ab8cd3dcabefde430a1f2aced0da8caf3091c6
+
+        timeout 30 z3 -smt2 formal/error-owned-message-v1.smt2 > "$RUNNER_TEMP/error-owned-smt.log" 2> "$RUNNER_TEMP/error-owned-smt.err"
+
+        test ! -s "$RUNNER_TEMP/error-owned-smt.err"
+
+        printf ''%s\n'' unsat unsat unsat unsat unsat sat sat sat | diff - "$RUNNER_TEMP/error-owned-smt.log"
+
+        cat "$RUNNER_TEMP/error-owned-smt.log"
+
+        rustup toolchain install 1.85.1 --profile minimal
+
+        test "$(git hash-object src/error_root_arena_v1.rs)" = a9a250a3f6a5163f7cb9eee2f66eed0de55fbcab
+
+        export CARGO_TARGET_DIR="$RUNNER_TEMP/atto-error-build"
+
+        cargo +1.85.1 test --locked --offline --lib error_root_arena_v1::tests:: -- --nocapture | tee "$RUNNER_TEMP/error-arena.log"
+
+        grep -F ''7 passed; 0 failed; 0 ignored'' "$RUNNER_TEMP/error-arena.log"
+
+        cargo +1.85.1 test --locked --offline --test preview_defer_recover -- --nocapture | tee "$RUNNER_TEMP/error-compile.log"
+
+        grep -F ''test caught_error_identity_is_nominal_and_lexically_scoped ... ok'' "$RUNNER_TEMP/error-compile.log"
+
+        grep -F ''test checked_exception_operands_reject_non_error_carriers ... ok'' "$RUNNER_TEMP/error-compile.log"
+
+        grep -F ''test explicit_immutable_error_local_has_observation_and_throw_only ... ok'' "$RUNNER_TEMP/error-compile.log"
+
+        grep -F ''test sequential_affine_error_take_rejects_every_moved_source_observation ... ok'' "$RUNNER_TEMP/error-compile.log"
+
+        cargo +1.85.1 test --locked --offline --lib pending_failure_requires_nominal_error_slot -- --nocapture | tee "$RUNNER_TEMP/nominal-error.log"
+
+        grep -F ''test check::cleanup_slot_integrity_tests::pending_failure_requires_nominal_error_slot ... ok'' "$RUNNER_TEMP/nominal-error.log"
+
+        cargo +1.85.1 test --locked --offline --test bounded_scalar_array_dynamic --test bounded_scalar_array_recovery
+
+        cargo +1.85.1 build --locked --offline --bin attoc
+
+        ATTOC="$CARGO_TARGET_DIR/debug/attoc" node tests/bounded-scalar-array-dynamic.mjs | tee "$RUNNER_TEMP/dynamic-array.log"
+
+        grep -Fx ''RUST_DYNAMIC_ARRAY_GUEST_PASS read=36 write=204 trap=16'' "$RUNNER_TEMP/dynamic-array.log"
+
+        ATTOC="$CARGO_TARGET_DIR/debug/attoc" node tests/bounded-scalar-array-recovery.mjs | tee "$RUNNER_TEMP/array-recovery.log"
+
+        grep -Fx ''RUST_ARRAY_RECOVERY_GUEST_PASS accepted=528 rejected_preserved=231'' "$RUNNER_TEMP/array-recovery.log"
+
+        ATTOC="$CARGO_TARGET_DIR/debug/attoc" node tests/defer_recover_guest.mjs | tee "$RUNNER_TEMP/error-guest.log"
+
+        grep -Fx ''PASS unwind guest: same-message errors are distinct and rethrow preserves identity'' "$RUNNER_TEMP/error-guest.log"
+
+        grep -Fx ''PASS unwind guest: error message evaluated exactly once before construction'' "$RUNNER_TEMP/error-guest.log"
+
+        grep -Fx ''PASS unwind guest: immutable Error local preserves identity across throw and catch'' "$RUNNER_TEMP/error-guest.log"
+
+        grep -Fx ''PASS unwind guest: sequential affine Error take preserves identity'' "$RUNNER_TEMP/error-guest.log"
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        test -z "$(git status --porcelain --untracked-files=all)"
+
+        git log -1 --format=''EXECUTED_SOURCE_HEAD_TREE %H %T''
+
+        '
+  trap-catch-depth-unwind-guests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EXPECTED_HEAD: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+        persist-credentials: false
+        repository: atto-lang/atto-source.rs
+    - name: Build exact native compiler and execute unwind guests
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        test -z "$(git status --porcelain --untracked-files=all)"
+
+        git log -1 --format=''SOURCE_HEAD_TREE %H %T''
+
+        test "$(git hash-object tests/defer_recover_guest.mjs)" = e4fe2e71e9d4a6359c89c64457304fa23d1e0279
+
+        rustup toolchain install 1.85.1 --profile minimal
+
+        export CARGO_TARGET_DIR="$RUNNER_TEMP/atto-unwind-build"
+
+        cargo +1.85.1 build --locked --offline --bin attoc
+
+        ATTOC="$CARGO_TARGET_DIR/debug/attoc" node tests/defer_recover_guest.mjs | tee "$RUNNER_TEMP/unwind-guest.log"
+
+        grep -Fx ''PASS unwind guest: catch-only raise bypass followed by independent ordinary recovery'' "$RUNNER_TEMP/unwind-guest.log"
+
+        grep -Fx ''PASS unwind guest: raise bypasses trap, followed by independent ordinary recovery'' "$RUNNER_TEMP/unwind-guest.log"
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        test -z "$(git status --porcelain --untracked-files=all)"
+
+        git log -1 --format=''EXECUTED_SOURCE_HEAD_TREE %H %T''
+
+        '
+  canonical-trap-bang-admission-admission:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      EXPECTED_HEAD: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+        persist-credentials: false
+        repository: atto-lang/atto-source.rs
+    - name: Verify exact parser and execute admission tests
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        test -z "$(git status --porcelain --untracked-files=all)"
+
+        git log -1 --format=''SOURCE_HEAD_TREE %H %T''
+
+        test "$(git hash-object tests/canonical_trap_bang_admission.rs)" = 1e1e56f3f098973e41dd3848c2e7f5c24bd579d4
+
+        rustup toolchain install 1.85.1 --profile minimal
+
+        CARGO_TARGET_DIR="$RUNNER_TEMP/trap-admission-build" cargo +1.85.1 test --locked --offline --test canonical_trap_bang_admission -- --nocapture | tee "$RUNNER_TEMP/trap-admission.log"
+
+        grep -E ''test result: ok\. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out'' "$RUNNER_TEMP/trap-admission.log"
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        test -z "$(git status --porcelain --untracked-files=all)"
+
+        git log -1 --format=''EXECUTED_SOURCE_HEAD_TREE %H %T''
+
+        echo ''CANONICAL_TRAP_BANG_ADMISSION_EXECUTED canonical_Result=IMPLEMENTED''
+
+        '
+  caught-error-rethrow-guests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EXPECTED_HEAD: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+        persist-credentials: false
+        repository: atto-lang/atto-source.rs
+    - name: Qualify checked rethrow and guest payload traces
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        test -z "$(git status --porcelain --untracked-files=all)"
+
+        git log -1 --format=''SOURCE_HEAD_TREE %H %T''
+
+        test "$(git hash-object tests/preview_defer_recover.rs)" = 4560634c14fecc43c0d1c772202934cc9227490e
+
+        test "$(git hash-object tests/defer_recover_guest.mjs)" = e4fe2e71e9d4a6359c89c64457304fa23d1e0279
+
+        rustup toolchain install 1.85.1 --profile minimal
+
+        export CARGO_TARGET_DIR="$RUNNER_TEMP/atto-rethrow-build"
+
+        cargo +1.85.1 test --locked --offline --test preview_defer_recover lexical_caught_error_can_be_rethrown_without_becoming_a_string_value -- --nocapture | tee "$RUNNER_TEMP/rethrow-test.log"
+
+        grep -F ''1 passed; 0 failed; 0 ignored'' "$RUNNER_TEMP/rethrow-test.log"
+
+        cargo +1.85.1 build --locked --offline --bin attoc
+
+        ATTOC="$CARGO_TARGET_DIR/debug/attoc" node tests/defer_recover_guest.mjs | tee "$RUNNER_TEMP/rethrow-guest.log"
+
+        grep -Fx ''PASS unwind guest: rethrow keeps outer caught payload across nested catches'' "$RUNNER_TEMP/rethrow-guest.log"
+
+        grep -Fx ''PASS unwind guest: caught rethrow runs finally before outer ordinary handler'' "$RUNNER_TEMP/rethrow-guest.log"
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        test -z "$(git status --porcelain --untracked-files=all)"
+
+        git log -1 --format=''EXECUTED_SOURCE_HEAD_TREE %H %T''
+
+        '
+  trap-compat-mul-compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EXPECTED_HEAD: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+        persist-credentials: false
+        repository: atto-lang/atto-source.rs
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '22'
+    - name: Verify exact source and reference proof
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        test -z "$(git status --porcelain --untracked-files=all)"
+
+        git log -1 --format=''SOURCE_HEAD_TREE %H %T''
+
+        test "$(git hash-object tests/trap-compat.mjs)" = 7b4d8d17b7d4d5b3ae2f63a72c375ce031403a87
+
+        test "$(git hash-object tests/dynamic-mul.mjs)" = 26f29682ee15f2e4edda6550f55efe5aa8b73854
+
+        test "$(git hash-object formal/TypedMulOutcome.smt2)" = 48d687f2827a3d049af2f2017136c1dd8048ed02
+
+        sudo apt-get update -qq
+
+        sudo apt-get install -y --no-install-recommends z3
+
+        z3 --version
+
+        timeout 30 z3 -smt2 formal/TypedMulOutcome.smt2 > "$RUNNER_TEMP/outcomes.log" 2> "$RUNNER_TEMP/outcomes.err"
+
+        test ! -s "$RUNNER_TEMP/outcomes.err"
+
+        printf ''%s\n'' unsat unsat unsat unsat unsat sat sat sat | diff - "$RUNNER_TEMP/outcomes.log"
+
+        cat "$RUNNER_TEMP/outcomes.log"
+
+        node tests/trap-compat.mjs --inventory
+
+        node tests/dynamic-mul-controls.mjs
+
+        '
+    - name: Build source-local compiler
+      run: 'set -euo pipefail
+
+        rustup toolchain install 1.85.1 --profile minimal
+
+        export CARGO_TARGET_DIR="$RUNNER_TEMP/atto-trap-build"
+
+        cargo +1.85.1 build --locked --offline --release --bin attoc
+
+        test -x "$CARGO_TARGET_DIR/release/attoc"
+
+        sha256sum "$CARGO_TARGET_DIR/release/attoc"
+
+        '
+    - name: Run plain trap as a Result
+      run: 'set -euo pipefail
+
+        node tests/trap-compat.mjs "$RUNNER_TEMP/atto-trap-build/release/attoc" | tee "$RUNNER_TEMP/trap.log"
+
+        grep -Fx ''RUST_TRAP_RESULT_PASS cases=170 successful=100 caught_overflows=70'' "$RUNNER_TEMP/trap.log"
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        test -z "$(git status --porcelain --untracked-files=all)"
+
+        git log -1 --format=''EXECUTED_SOURCE_HEAD_TREE %H %T''
+
+        '
+  browser-abi-size-profile-size-profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - profile: full
+          flags: ''
+        - profile: core
+          flags: --no-default-features
+        - profile: strict
+          flags: --no-default-features --features browser-strict-export
+        - profile: js
+          flags: --no-default-features --features browser-js-export
+        - profile: index
+          flags: --no-default-features --features browser-index-export
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+        persist-credentials: false
+        repository: atto-lang/atto-source.rs
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: 22.16.0
+    - name: Install solver for abstract arithmetic proof
+      if: matrix.profile == 'full'
+      run: sudo apt-get update -qq && sudo apt-get install -y -qq z3
+    - name: Measure service exports with exact compiler toolchain
+      env:
+        EXPECTED_SOURCE_SHA: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+        PROFILE: ${{ matrix.profile }}
+        FLAGS: ${{ matrix.flags }}
+        CARGO_NET_OFFLINE: 'true'
+        CARGO_PROFILE_RELEASE_OPT_LEVEL: z
+      run: "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = \"$EXPECTED_SOURCE_SHA\"\ntest \"$(git write-tree)\" = \"$(git rev-parse 'HEAD^{tree}')\"\ntest -z \"$(git status --porcelain)\"\ngit rev-parse HEAD HEAD^{tree}\nif [[ \"$PROFILE\" == full ]]; then\n  z3 --version\n  node tests/formal/check-browser-input-range.mjs\nfi\nrustup toolchain install 1.85.1 --profile minimal\nrustup target add wasm32-unknown-unknown --toolchain 1.85.1\ncargo +1.85.1 build --locked --offline --release --bin attoc\nread -r -a options <<< \"$FLAGS\"\ncargo +1.85.1 rustc --locked --offline --release --lib --target wasm32-unknown-unknown \"${options[@]}\" -- -C link-arg=--max-memory=67108864\nartifact=target/wasm32-unknown-unknown/release/atto_compiler.wasm\nnode tests/browser-abi-size-profile.mjs \"$PROFILE\" \"$artifact\"\nnode --test tests/conditional-return-browser.mjs\nnode --test tests/rust_browser_compiler_e2e.mjs\nif [[ \"$PROFILE\" == full || \"$PROFILE\" == js ]]; then\n  ATTO_COMPILER_WASM=\"\
+        $artifact\" node --test tests/browser/checked-scalar-esm.test.mjs\nfi\nif [[ \"$PROFILE\" == full || \"$PROFILE\" == index ]]; then\n  node tests/browser-index-facts-v1.mjs \"$artifact\" target/release/attoc\nfi\nif [[ \"$PROFILE\" == full || \"$PROFILE\" == strict ]]; then\n  ATTO_COMPILER_WASM=\"$artifact\" node --test tests/browser-strict-service-profile.mjs\nfi\necho 'NON_RELEASE_MEASUREMENT: separate from the 4 MiB check in ci/verify-rust-browser-wasm.sh'\n"
+  rust-browser-wasm-compiler-real-rust-browser-compiler:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+        persist-credentials: false
+        repository: atto-lang/atto-source.rs
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '22'
+    - name: Install exact Rust toolchain and wasm32 guest target
+      run: 'rustup toolchain install 1.85.1 --profile minimal
+
+        rustup target add wasm32-unknown-unknown --toolchain 1.85.1
+
+        '
+    - name: Real Rust compiler Wasm plus guest execution and native differential
+      env:
+        EXPECTED_SOURCE_SHA: abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7
+      run: bash ci/verify-rust-browser-wasm.sh
