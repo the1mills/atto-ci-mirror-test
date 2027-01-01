@@ -1,81 +1,46 @@
-name: signature operators in cranelift, llvm and graal, full suites
+name: java and graal drafts, full suites
 on: push
 permissions:
   contents: read
 jobs:
-  llvm:
-    name: llvm-${{ matrix.side }}-${{ matrix.part }}
+  jvm:
+    name: ${{ matrix.what }}-${{ matrix.part }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        side: [new]
-        part: [1, 2, 3, 4, 5, 6, 7, 8, nominal, root, node]
-    env:
-      SHA: ${{ matrix.side == 'new' && '1c3357a4b577a6fe907b3936ce6babfcafe57b87' || '624fda64a3d5f4936a3d579efaa22ce567daa451' }}
-      PART: ${{ matrix.part }}
+        include:
+          - {what: java-refuse, repo: java, sha: 106f93e5cc03af0a8350aea9048c33d421114fd5, part: 0}
+          - {what: java-refuse, repo: java, sha: 106f93e5cc03af0a8350aea9048c33d421114fd5, part: 1}
+          - {what: java-refuse, repo: java, sha: 106f93e5cc03af0a8350aea9048c33d421114fd5, part: 2}
+          - {what: java-refuse, repo: java, sha: 106f93e5cc03af0a8350aea9048c33d421114fd5, part: 3}
+          - {what: java-purity, repo: java, sha: d2d7c8bfe02b2e118629a2ede19c43b082acb5c6, part: 0}
+          - {what: java-purity, repo: java, sha: d2d7c8bfe02b2e118629a2ede19c43b082acb5c6, part: 1}
+          - {what: java-purity, repo: java, sha: d2d7c8bfe02b2e118629a2ede19c43b082acb5c6, part: 2}
+          - {what: java-purity, repo: java, sha: d2d7c8bfe02b2e118629a2ede19c43b082acb5c6, part: 3}
+          - {what: graal-refuse, repo: graal, sha: 538b9d0d61588ff0953726502bce3031b62c8d15, part: 0}
+          - {what: graal-refuse, repo: graal, sha: 538b9d0d61588ff0953726502bce3031b62c8d15, part: 1}
+          - {what: graal-refuse, repo: graal, sha: 538b9d0d61588ff0953726502bce3031b62c8d15, part: 2}
+          - {what: graal-refuse, repo: graal, sha: 538b9d0d61588ff0953726502bce3031b62c8d15, part: 3}
+          - {what: graal-purity, repo: graal, sha: 08129a7b9095f2b7e314682d9afb6c4e3fe72dae, part: 0}
+          - {what: graal-purity, repo: graal, sha: 08129a7b9095f2b7e314682d9afb6c4e3fe72dae, part: 1}
+          - {what: graal-purity, repo: graal, sha: 08129a7b9095f2b7e314682d9afb6c4e3fe72dae, part: 2}
+          - {what: graal-purity, repo: graal, sha: 08129a7b9095f2b7e314682d9afb6c4e3fe72dae, part: 3}
     steps:
-      - run: |
-          git init -q src && cd src
-          git fetch -q --depth 1 https://github.com/atto-lang/atto-source.llvm.git $SHA
-          git checkout -q --detach FETCH_HEAD; test "$(git rev-parse HEAD)" = $SHA
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq build-essential cmake clang llvm-dev python3 ninja-build libsqlite3-dev zlib1g-dev
-      - working-directory: src
-        run: |
-          L=$RUNNER_TEMP/log; rc=0; : > $L
-          case $PART in
-          nominal)
-            for m in frontend/nominal_shared nominal-compiler; do cargo test --locked --manifest-path $m/Cargo.toml -- --list 2>/dev/null | grep ': test$' | sed "s#^#OBS LIST $m #"; done
-            python3 frontend/nominal_shared/tools/check_upstream_delta.py 2>&1 | sed 's/^/OBS /'
-            python3 tests/test_nominal_upstream_delta.py >>$L 2>&1 || { rc=1; echo "OBS delta test FAILED"; }
-            cargo test --locked --no-fail-fast --manifest-path frontend/nominal_shared/Cargo.toml >>$L 2>&1 || rc=1
-            cargo build --locked --manifest-path nominal-compiler/Cargo.toml --bins >>$L 2>&1 || rc=1
-            cargo test --locked --no-fail-fast --manifest-path nominal-compiler/Cargo.toml >>$L 2>&1 || rc=1
-            C=nominal-compiler/target/debug/atto-llvm
-            python3 tests/native_http_client_faults.py $C >>$L 2>&1 && echo "OBS http faults ok" || { rc=1; echo "OBS http faults FAILED"; }
-            python3 tests/native_nominal_named_arguments.py --backend llvm --compiler $C --runtime src/main/cpp/oreslang/runtime >$L.g 2>&1 && echo "OBS named arguments ok" || { rc=1; echo "OBS named arguments FAILED"; tail -5 $L.g | cut -c1-300 | sed 's/^/OBS /'; };;
-          root) cargo test --locked --no-fail-fast >>$L 2>&1 || rc=1;;
-          node) node --test tests/*.test.mjs >$L.n 2>&1 || true; grep -E "^. (tests|pass|fail) " $L.n | sed 's/^/OBS node /'; grep -E "^not ok|^✖" $L.n | sed 's/ ([0-9.]*ms)//' | sort -u | sed 's/^/OBS /' | head -80
-            node tests/borrow-admission-executable-v1.mjs --self-test 2>&1 | tail -1 | sed 's/^/OBS /';;
-          *)
-            cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON >$L.c 2>&1 || { tail -5 $L.c | sed 's/^/OBS /'; exit 1; }
-            cmake --build build --parallel 4 -- -k 0 >$L.c 2>&1 || { rc=1; grep -E "error:|^FAILED" $L.c | sort -u | head -20 | cut -c1-250 | sed 's/^/OBS build /'; }
-            ctest --test-dir build --timeout 240 --parallel 3 -I $PART,,8 --output-on-failure >$L 2>&1 || rc=1
-            grep "tests passed" $L | sed 's/^/OBS /'
-            sed -n '/The following tests FAILED/,$p' $L | grep -E "^[[:space:]]+[0-9]+ - " | sed 's/^/OBS /'
-            grep -A25 -E '\*\*\*(Failed|Timeout|Exception|Not Run)' $L | tail -n 700 | cut -c1-300;;
-          esac
-          echo "OBS exit=$rc groups=$(grep -c '^test result: ok' $L || true) passed=$(grep -cE '^test .* ok$' $L || true) real=$(grep -oE '[0-9]+ passed' $L | awk '{s+=$1} END{print s+0}')"
-          grep -E '^test .* FAILED|^error' $L | sort -u | sed 's/^/OBS /' | head -80
-          grep -A8 -E '^---- .* stdout ----' $L | cut -c1-300 | head -200
-          exit $rc
-  cl:
-    name: cl-${{ matrix.part }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        part:
-        - 0
-        - 1
-        - 2
-        - 3
-        - units
-        - guests
-    steps:
-    - env:
-        SHA: abf9e4be5c58b61a22bcb696b99e6637d7d58345
-      run: 'git init -q src && cd src
-
-        git fetch -q --depth 1 https://github.com/atto-lang/atto-source.cranelift.git $SHA
-
-        git checkout -q --detach FETCH_HEAD; test "$(git rev-parse HEAD)" = $SHA
-
-        '
-    - run: sudo apt-get update -qq && sudo apt-get install -y -qq libsqlite3-dev
+    - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+      with: {version: '25.3', java-version: '25', distribution: graalvm}
+    - env: {SHA: "${{ matrix.sha }}", REPO: "${{ matrix.repo }}"}
+      run: |
+        sudo apt-get update -qq && sudo apt-get install -y -qq z3 >/dev/null
+        git init -q src && cd src
+        git fetch -q --depth 1 https://github.com/atto-lang/atto-source.$REPO.git $SHA
+        git checkout -q --detach FETCH_HEAD; test "$(git rev-parse HEAD)" = "$SHA"
     - working-directory: src
-      env:
-        PART: ${{ matrix.part }}
-      run: "L=$RUNNER_TEMP/log; rc=0\ncase $PART in\nunits) cargo test --locked --no-fail-fast --lib --bins --examples >$L 2>&1 || rc=$?;;\nguests)\n  cargo build --locked --bin orescranelift >$L 2>&1 || rc=$?\n  N=$RUNNER_TEMP/native; git init -q $N; git -C $N fetch -q --depth=1 https://github.com/atto-lang/atto-source.llvm.git 5129e45896a7f960e57dba126d6dba64d4e4bc49; git -C $N checkout -q FETCH_HEAD -- src/main/cpp/oreslang/runtime; runtime=$N/src/main/cpp/oreslang/runtime\n  for t in identity named_arguments; do python3 tests/native_nominal_$t.py $([ $t = named_arguments ] && echo --backend cranelift) --compiler target/debug/orescranelift --runtime \"$runtime\" >>$L 2>&1 && echo \"OBS guest $t ok\" || { rc=1; echo \"OBS guest $t FAILED\"; }; done\n  node --test tests/*.test.mjs >$L.n 2>&1 || true; grep -E \"^. (tests|pass|fail) \" $L.n | sed 's/^/OBS node /'; grep -E \"^not ok|^\u2716\" $L.n | sort -u | sed 's/^/OBS /' | head -40\n  tail -20 $L | sed 's/^/OBS /';;\n*) T=$(ls tests/*.rs | xargs -n1 basename | sed 's/\\.rs$//' | sort | awk \"NR%4==$PART{print \\\"--test \\\" \\$0}\"); cargo test --locked --no-fail-fast $T >$L 2>&1 || rc=$?;;\nesac\necho \"OBS exit=$rc groups=$(grep -c '^test result: ok' $L || true) passed=$(grep -cE '^test .* ok$' $L || true)\"\ngrep -E '^test .* FAILED|^error' $L | sort -u | sed 's/^/OBS /' | head -80\ngrep -A8 -E '^---- .* stdout ----' $L | cut -c1-300 | head -200\nexit $rc\n"
+      env: {PART: "${{ matrix.part }}"}
+      run: |
+        (cd src/test/java && find . -name '*Test.java' -o -name '*Tests.java' -o -name 'Test*.java' -o -name '*TestCase.java' | sed 's#^./##' | sort | awk "NR%4==$PART") > "$RUNNER_TEMP/inc"
+        rc=0; (mvn -B -ntp -q test-compile || mvn -B -ntp -q test-compile) >/dev/null 2>&1; mvn -B -ntp test -Dsurefire.includesFile="$RUNNER_TEMP/inc" -Dsurefire.failIfNoSpecifiedTests=false > "$RUNNER_TEMP/log" 2>&1 || rc=$?
+        echo "OBS exit=$rc classes=$(wc -l < "$RUNNER_TEMP/inc") $(grep -E 'Tests run:.*Failures:' "$RUNNER_TEMP/log" | tail -1)"
+        { grep -E '^\[ERROR\]' "$RUNNER_TEMP/log" || true; } | grep -E 'E_SIGNATURE|:[0-9]+|Test\.' | cut -c1-330 | sort -u | head -400 | sed 's/^/OBS /'
+        exit $rc
