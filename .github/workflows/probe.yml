@@ -11,7 +11,7 @@ jobs:
     - name: Clone exact public commits anonymously
       run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.rs.git dd773b3d892c002d4b7a2787cea611d76920f58e && git -C src checkout -q --detach FETCH_HEAD
 
-        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 05e36623b89947d0c0bfa88a08b35a7cd9c7c76b && git -C conf checkout -q --detach FETCH_HEAD
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 0a3e4ab910cfc34391b2919b8c806caa820ac13a && git -C conf checkout -q --detach FETCH_HEAD
 
         '
     - working-directory: src
@@ -32,7 +32,7 @@ jobs:
     - name: Clone exact public commits anonymously
       run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.js.git 5afc1c0ee462611f255eaf3fecdde724ea7d59b9 && git -C src checkout -q --detach FETCH_HEAD
 
-        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 05e36623b89947d0c0bfa88a08b35a7cd9c7c76b && git -C conf checkout -q --detach FETCH_HEAD
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 0a3e4ab910cfc34391b2919b8c806caa820ac13a && git -C conf checkout -q --detach FETCH_HEAD
 
         '
     - working-directory: src
@@ -51,9 +51,9 @@ jobs:
     timeout-minutes: 45
     steps:
     - name: Clone exact public commits anonymously
-      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.llvm.git 4abbcf18853dec9462d23b98a55bee620accc485 && git -C src checkout -q --detach FETCH_HEAD
+      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.llvm.git 87b5c3f360bd201455f144fac3e00c8fda737ec6 && git -C src checkout -q --detach FETCH_HEAD
 
-        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 05e36623b89947d0c0bfa88a08b35a7cd9c7c76b && git -C conf checkout -q --detach FETCH_HEAD
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 0a3e4ab910cfc34391b2919b8c806caa820ac13a && git -C conf checkout -q --detach FETCH_HEAD
 
         '
     - working-directory: src
@@ -76,9 +76,9 @@ jobs:
     timeout-minutes: 45
     steps:
     - name: Clone exact public commits anonymously
-      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.cranelift.git b9cedc4e2def70fa0bdce02d7a5cfe51b6b400e2 && git -C src checkout -q --detach FETCH_HEAD
+      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.cranelift.git b7439829808405d177f1b441dcb6c24b8ae5479a && git -C src checkout -q --detach FETCH_HEAD
 
-        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 05e36623b89947d0c0bfa88a08b35a7cd9c7c76b && git -C conf checkout -q --detach FETCH_HEAD
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 0a3e4ab910cfc34391b2919b8c806caa820ac13a && git -C conf checkout -q --detach FETCH_HEAD
 
         '
     - working-directory: src
@@ -102,7 +102,7 @@ jobs:
     - name: Clone exact public commits anonymously
       run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.net.git 1644253ed95d9d305e71c16a998474bba1014b09 && git -C src checkout -q --detach FETCH_HEAD
 
-        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 05e36623b89947d0c0bfa88a08b35a7cd9c7c76b && git -C conf checkout -q --detach FETCH_HEAD
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 0a3e4ab910cfc34391b2919b8c806caa820ac13a && git -C conf checkout -q --detach FETCH_HEAD
 
         '
     - working-directory: src
@@ -128,9 +128,9 @@ jobs:
         java-version: '25'
         distribution: graalvm
     - name: Clone exact public commits anonymously
-      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.java.git f61d6791cc4ca896d87a091204530b8edffa8517 && git -C src checkout -q --detach FETCH_HEAD
+      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.java.git 3a0b9109e3abb51615e20f6c047c144af7ce73d3 && git -C src checkout -q --detach FETCH_HEAD
 
-        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 05e36623b89947d0c0bfa88a08b35a7cd9c7c76b && git -C conf checkout -q --detach FETCH_HEAD
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 0a3e4ab910cfc34391b2919b8c806caa820ac13a && git -C conf checkout -q --detach FETCH_HEAD
 
         '
     - working-directory: src
@@ -153,7 +153,7 @@ jobs:
     - name: Clone exact public commits anonymously
       run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.forge.git 77bc44bdf8823aac5880d65aa3980351a463be89 && git -C src checkout -q --detach FETCH_HEAD
 
-        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 05e36623b89947d0c0bfa88a08b35a7cd9c7c76b && git -C conf checkout -q --detach FETCH_HEAD
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 0a3e4ab910cfc34391b2919b8c806caa820ac13a && git -C conf checkout -q --detach FETCH_HEAD
 
         '
     - working-directory: src
@@ -179,9 +179,9 @@ jobs:
         java-version: '25'
         distribution: graalvm
     - name: Clone exact public commits anonymously
-      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.graal.git 8ebd343499f333f977a087d9a74698e758a2a400 && git -C src checkout -q --detach FETCH_HEAD
+      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.graal.git 2557f78a0b06cf6309c00589ae28aa0d7d33bf7f && git -C src checkout -q --detach FETCH_HEAD
 
-        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 05e36623b89947d0c0bfa88a08b35a7cd9c7c76b && git -C conf checkout -q --detach FETCH_HEAD
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 0a3e4ab910cfc34391b2919b8c806caa820ac13a && git -C conf checkout -q --detach FETCH_HEAD
 
         '
     - working-directory: src
@@ -202,9 +202,9 @@ jobs:
     timeout-minutes: 45
     steps:
     - name: Clone exact public commits anonymously
-      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.llvm.git 4abbcf18853dec9462d23b98a55bee620accc485 && git -C src checkout -q --detach FETCH_HEAD
+      run: 'git init -q src && git -C src fetch -q --depth 1 https://github.com/atto-lang/atto-source.llvm.git 87b5c3f360bd201455f144fac3e00c8fda737ec6 && git -C src checkout -q --detach FETCH_HEAD
 
-        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 05e36623b89947d0c0bfa88a08b35a7cd9c7c76b && git -C conf checkout -q --detach FETCH_HEAD
+        git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 0a3e4ab910cfc34391b2919b8c806caa820ac13a && git -C conf checkout -q --detach FETCH_HEAD
 
         '
     - working-directory: src
@@ -222,7 +222,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-    - run: 'git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 05e36623b89947d0c0bfa88a08b35a7cd9c7c76b && git -C conf checkout -q --detach FETCH_HEAD
+    - run: 'git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 0a3e4ab910cfc34391b2919b8c806caa820ac13a && git -C conf checkout -q --detach FETCH_HEAD
 
         '
     - working-directory: conf
@@ -231,7 +231,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-    - run: 'git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git fa2979f10240d8f2f872377ed1fcea67d5b82868 && git -C conf checkout -q --detach FETCH_HEAD
+    - run: 'git init -q conf && git -C conf fetch -q --depth 1 https://github.com/atto-lang/atto-platform-conformance.git 11b906b20b96be3755e367525f65c656f20fb5a1 && git -C conf checkout -q --detach FETCH_HEAD
 
         '
     - working-directory: conf
