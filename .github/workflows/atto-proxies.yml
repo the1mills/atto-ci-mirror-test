@@ -41,6 +41,8 @@ jobs:
           sudo apt-get install -y -qq strace "linux-tools-$(uname -r)" linux-tools-common
           sudo sysctl -qw kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
           cd /w/conformance/tools/proxy-lab; lab=target/release/proxy-lab
+          # The reports are cut with head, which would otherwise end the step.
+          set +e +o pipefail
           one() {
             local name="$1"; shift
             "$@" >/dev/null 2>&1 & local pid=$!
@@ -58,5 +60,5 @@ jobs:
             echo "== with callees"; perf report -i "/w/$name.dwarf" --stdio --children -g none -s symbol 2>/dev/null | grep -v '^#' | grep . | head -90
             echo "== system calls in 4 s under strace"; head -24 "/w/$name.strace"
           }
-          one pingora env THREADS=1 reference-pingora/target/release/reference-pingora
           one llvm /w/out/llvm/reverse.bin 0 256 1 --allow-net-listen=127.0.0.1:18180 --allow-net-connect=127.0.0.1:18181 --allow-net-connect=127.0.0.1:18182
+          one pingora env THREADS=1 reference-pingora/target/release/reference-pingora
