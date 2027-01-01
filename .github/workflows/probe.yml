@@ -10,10 +10,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        side: [new, base]
+        side: [new]
         part: [1, 2, 3, 4, 5, 6, 7, 8, nominal, root, node]
     env:
-      SHA: ${{ matrix.side == 'new' && '87b5c3f360bd201455f144fac3e00c8fda737ec6' || '624fda64a3d5f4936a3d579efaa22ce567daa451' }}
+      SHA: ${{ matrix.side == 'new' && '1c3357a4b577a6fe907b3936ce6babfcafe57b87' || '624fda64a3d5f4936a3d579efaa22ce567daa451' }}
       PART: ${{ matrix.part }}
     steps:
       - run: |
@@ -50,3 +50,32 @@ jobs:
           grep -E '^test .* FAILED|^error' $L | sort -u | sed 's/^/OBS /' | head -80
           grep -A8 -E '^---- .* stdout ----' $L | cut -c1-300 | head -200
           exit $rc
+  cl:
+    name: cl-${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+        - 0
+        - 1
+        - 2
+        - 3
+        - units
+        - guests
+    steps:
+    - env:
+        SHA: abf9e4be5c58b61a22bcb696b99e6637d7d58345
+      run: 'git init -q src && cd src
+
+        git fetch -q --depth 1 https://github.com/atto-lang/atto-source.cranelift.git $SHA
+
+        git checkout -q --detach FETCH_HEAD; test "$(git rev-parse HEAD)" = $SHA
+
+        '
+    - run: sudo apt-get update -qq && sudo apt-get install -y -qq libsqlite3-dev
+    - working-directory: src
+      env:
+        PART: ${{ matrix.part }}
+      run: "L=$RUNNER_TEMP/log; rc=0\ncase $PART in\nunits) cargo test --locked --no-fail-fast --lib --bins --examples >$L 2>&1 || rc=$?;;\nguests)\n  cargo build --locked --bin orescranelift >$L 2>&1 || rc=$?\n  N=$RUNNER_TEMP/native; git init -q $N; git -C $N fetch -q --depth=1 https://github.com/atto-lang/atto-source.llvm.git 5129e45896a7f960e57dba126d6dba64d4e4bc49; git -C $N checkout -q FETCH_HEAD -- src/main/cpp/oreslang/runtime; runtime=$N/src/main/cpp/oreslang/runtime\n  for t in identity named_arguments; do python3 tests/native_nominal_$t.py $([ $t = named_arguments ] && echo --backend cranelift) --compiler target/debug/orescranelift --runtime \"$runtime\" >>$L 2>&1 && echo \"OBS guest $t ok\" || { rc=1; echo \"OBS guest $t FAILED\"; }; done\n  node --test tests/*.test.mjs >$L.n 2>&1 || true; grep -E \"^. (tests|pass|fail) \" $L.n | sed 's/^/OBS node /'; grep -E \"^not ok|^\u2716\" $L.n | sort -u | sed 's/^/OBS /' | head -40\n  tail -20 $L | sed 's/^/OBS /';;\n*) T=$(ls tests/*.rs | xargs -n1 basename | sed 's/\\.rs$//' | sort | awk \"NR%4==$PART{print \\\"--test \\\" \\$0}\"); cargo test --locked --no-fail-fast $T >$L 2>&1 || rc=$?;;\nesac\necho \"OBS exit=$rc groups=$(grep -c '^test result: ok' $L || true) passed=$(grep -cE '^test .* ok$' $L || true)\"\ngrep -E '^test .* FAILED|^error' $L | sort -u | sed 's/^/OBS /' | head -80\ngrep -A8 -E '^---- .* stdout ----' $L | cut -c1-300 | head -200\nexit $rc\n"
