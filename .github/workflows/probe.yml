@@ -3,39 +3,6 @@ on: push
 permissions:
   contents: read
 jobs:
-  jvm:
-    name: ${{ matrix.what }}-${{ matrix.part }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {what: java-refuse, repo: java, sha: d8865f814e0c3d05c86932218307986517bad97e, part: 0}
-          - {what: java-refuse, repo: java, sha: d8865f814e0c3d05c86932218307986517bad97e, part: 1}
-          - {what: java-refuse, repo: java, sha: d8865f814e0c3d05c86932218307986517bad97e, part: 2}
-          - {what: java-refuse, repo: java, sha: d8865f814e0c3d05c86932218307986517bad97e, part: 3}
-          - {what: graal-refuse, repo: graal, sha: 8ebd343499f333f977a087d9a74698e758a2a400, part: 0}
-          - {what: graal-refuse, repo: graal, sha: 8ebd343499f333f977a087d9a74698e758a2a400, part: 1}
-          - {what: graal-refuse, repo: graal, sha: 8ebd343499f333f977a087d9a74698e758a2a400, part: 2}
-          - {what: graal-refuse, repo: graal, sha: 8ebd343499f333f977a087d9a74698e758a2a400, part: 3}
-    steps:
-    - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
-      with: {version: '25.3', java-version: '25', distribution: graalvm}
-    - env: {SHA: "${{ matrix.sha }}", REPO: "${{ matrix.repo }}"}
-      run: |
-        sudo apt-get update -qq && sudo apt-get install -y -qq z3 >/dev/null
-        git init -q src && cd src
-        git fetch -q --depth 1 https://github.com/atto-lang/atto-source.$REPO.git $SHA
-        git checkout -q --detach FETCH_HEAD; test "$(git rev-parse HEAD)" = "$SHA"
-    - working-directory: src
-      env: {PART: "${{ matrix.part }}"}
-      run: |
-        (cd src/test/java && find . -name '*Test.java' -o -name '*Tests.java' -o -name 'Test*.java' -o -name '*TestCase.java' | sed 's#^./##' | sort | awk "NR%4==$PART") > "$RUNNER_TEMP/inc"
-        rc=0; (mvn -B -ntp -q test-compile || mvn -B -ntp -q test-compile) >/dev/null 2>&1; mvn -B -ntp test -Dsurefire.includesFile="$RUNNER_TEMP/inc" -Dsurefire.failIfNoSpecifiedTests=false > "$RUNNER_TEMP/log" 2>&1 || rc=$?
-        echo "OBS exit=$rc classes=$(wc -l < "$RUNNER_TEMP/inc") $(grep -E 'Tests run:.*Failures:' "$RUNNER_TEMP/log" | tail -1)"
-        { grep -E '^\[ERROR\]' "$RUNNER_TEMP/log" || true; } | grep -E 'E_SIGNATURE|:[0-9]+|Test\.' | cut -c1-330 | sort -u | head -400 | sed 's/^/OBS /'
-        exit $rc
   llvm:
     name: llvm-${{ matrix.side }}-${{ matrix.part }}
     runs-on: ubuntu-24.04
@@ -46,7 +13,7 @@ jobs:
         side: [new, base]
         part: [1, 2, 3, 4, 5, 6, 7, 8, nominal, root, node]
     env:
-      SHA: ${{ matrix.side == 'new' && '4abbcf18853dec9462d23b98a55bee620accc485' || '84bbd0d8b4a29a09087724b146e44869a20c8409' }}
+      SHA: ${{ matrix.side == 'new' && '87b5c3f360bd201455f144fac3e00c8fda737ec6' || '624fda64a3d5f4936a3d579efaa22ce567daa451' }}
       PART: ${{ matrix.part }}
     steps:
       - run: |
