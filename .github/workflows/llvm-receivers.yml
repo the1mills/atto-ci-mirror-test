@@ -1,0 +1,39 @@
+name: atto-source.llvm receivers, quick check
+on: [push]
+permissions:
+  contents: read
+jobs:
+  quick:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: atto-lang/atto-source.llvm, ref: 26d8dffad9e07d12528567d39c91a0296c1807c0, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: atto-lang/atto-platform-conformance, ref: 36f94014ab41e39fc664893bec464b8ef1e6baf6, path: shared-cases, persist-credentials: false }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq build-essential cmake ninja-build clang llvm-dev python3
+      - name: Build
+        run: |
+          cmake -S . -B "$RUNNER_TEMP/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF > /dev/null
+          ninja -C "$RUNNER_TEMP/build" oreslang-llvmc
+      - name: Receivers
+        if: ${{ !cancelled() }}
+        run: node shared-cases/bin/std-async-composition-v1.mjs --backend llvm --suite field-receivers-v1 -- scripts/run-guest-main.sh "$RUNNER_TEMP/build/oreslang-llvmc" clang
+      - name: Parameter order
+        if: ${{ !cancelled() }}
+        run: node shared-cases/bin/std-async-composition-v1.mjs --backend llvm --suite parameter-order-v1 -- scripts/run-guest-main.sh "$RUNNER_TEMP/build/oreslang-llvmc" clang
+      - name: Receiver tests of this repository
+        if: ${{ !cancelled() }}
+        run: |
+          bash scripts/test-mtd-receiver-v1.sh "$RUNNER_TEMP/build/oreslang-llvmc" "$(command -v clang)"
+          bash scripts/test-mtd-receiver-v1.sh "$RUNNER_TEMP/build/oreslang-llvmc" "$(command -v clang)" --sanitize
+      - name: Every new program, with its output
+        if: ${{ !cancelled() }}
+        run: |
+          for f in tests/mtd-receiver-v1/*.atto; do echo "== $f"; scripts/run-guest-main.sh "$RUNNER_TEMP/build/oreslang-llvmc" clang "$f" 2>&1 | tail -2; echo "exit ${PIPESTATUS[0]}"; done
+      - name: Extension cases
+        if: ${{ !cancelled() }}
+        run: |
+          clang -O2 -c src/main/cpp/oreslang/runtime/NativeStringRegion.c -o "$RUNNER_TEMP/region.o"
+          cd shared-cases/fixtures/extension-methods-v1
+          node run.mjs llvm.mjs "$RUNNER_TEMP/build/oreslang-llvmc" clang "$RUNNER_TEMP/region.o" | tail -15
