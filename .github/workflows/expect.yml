@@ -1,0 +1,56 @@
+name: atto-source.cranelift expect 382ac4a
+on:
+  push:
+    branches: ['ci/atto-source.cranelift-expect-*']
+permissions:
+  contents: read
+env:
+  SOURCE: 382ac4ac9757f484fdc9b43a15973823cc4bb7d3
+  RUNTIME: 1e0d6e03525b137d70c1904a8e5541f49bfb3d2a
+jobs:
+  programs:
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: ['0', '1']
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - &source
+        name: Get the pinned source
+        run: |
+          set -euo pipefail
+          get() { git init -q "$1"; GIT_TERMINAL_PROMPT=0 git -C "$1" -c credential.helper= fetch -q --depth=1 --no-tags "https://github.com/atto-lang/$2.git" "$3"; test "$(git -C "$1" rev-parse FETCH_HEAD)" = "$3"; git -C "$1" checkout -q FETCH_HEAD; }
+          get source atto-source.cranelift "$SOURCE"
+          get native atto-source.llvm "$RUNTIME"
+      - name: Programs
+        working-directory: source
+        env:
+          SANITIZE: ${{ matrix.sanitize }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsqlite3-dev
+          cargo build --locked --bin attoc-cranelift
+          ATTO_LLVM_ROOT="$GITHUB_WORKSPACE/native" scripts/test-native-programs.sh target/debug/attoc-cranelift "$RUNNER_TEMP/programs" expect-v1 enum-actors-v1 tasks-v1 actor-pools-v1 actor-tasks-v1 task-scope-v1
+  exceptions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - *source
+      - name: Throw, raise and panic programs
+        working-directory: source
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsqlite3-dev
+          cargo build --locked --bin orescranelift
+          JOBS=4 bash tests/native_exception_control.sh cranelift "$PWD/target/debug/orescranelift" "$GITHUB_WORKSPACE/native/scripts/build-native-source-cli.sh" "$RUNNER_TEMP/ec"
+  suite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - *source
+      - name: Full test suite
+        working-directory: source
+        run: cargo test --locked --no-fail-fast
