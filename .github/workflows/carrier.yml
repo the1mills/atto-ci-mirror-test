@@ -1,0 +1,51 @@
+name: carrier atto-source.llvm full CTest suite, PR 2889 head and its base
+on: [push]
+permissions:
+  contents: read
+jobs:
+  suite:
+    name: ${{ matrix.side.name }} shard ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+        side:
+          - { name: head, sha: 4bd3558a0cc82cc2f6fead1684f998fa95746f77, tree: 4bada0b52e97926d8118615236cfd112d1f80745 }
+          - { name: main, sha: 4a3abd8ce94d5a4b9458fbc2983499b1dc14ece8, tree: f4f0d700f9e469407264d95272ae4a9ecc431359 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: atto-lang/atto-source.llvm
+          ref: ${{ matrix.side.sha }}
+          persist-credentials: false
+      - name: Verify pinned source tree
+        run: |
+          test "$(git rev-parse HEAD)" = ${{ matrix.side.sha }}
+          test "$(git rev-parse 'HEAD^{tree}')" = ${{ matrix.side.tree }}
+      - name: Install LLVM toolchain
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build clang llvm-dev python3
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+          ninja -C build -k 0 > build.log 2>&1 || { echo BUILD_HAD_FAILURES; grep -A15 '^FAILED' build.log | head -80; }
+          mv build.log "$RUNNER_TEMP/"
+          test -x build/oreslang-llvmc
+      - name: Run shard
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          find build -name CTestTestfile.cmake -exec sed -i -E 's/TIMEOUT "[0-9.]+"/TIMEOUT "900"/' {} +
+          ctest --test-dir build -I ${{ matrix.shard }},,4 -j3 --timeout 900 --output-junit "$RUNNER_TEMP/junit.xml" --output-on-failure > "$RUNNER_TEMP/ctest.log" 2>&1 || true
+          sed -n '/tests passed/,$p' "$RUNNER_TEMP/ctest.log"
+          test -s "$RUNNER_TEMP/junit.xml"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.side.name }}-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/junit.xml
+            ${{ runner.temp }}/ctest.log
+            ${{ runner.temp }}/build.log
+          retention-days: 7
