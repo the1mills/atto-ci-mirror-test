@@ -1,0 +1,30 @@
+name: atto-source.java b738cf6, Long.sum reflection entry
+on: push
+permissions: { contents: read }
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false, repository: atto-lang/atto-source.java, ref: b738cf6ed391f31f3003013b87df444d6a4319d9 }
+      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+        with: { version: '25.3', java-version: '25', distribution: graalvm, github-token: "${{ secrets.GITHUB_TOKEN }}" }
+      - name: Add the reflection entry
+        run: |
+          f=src/main/resources/META-INF/native-image/dev.oreslang/oreslang/reachability-metadata.json
+          jq '.reflection = [{type: "java.lang.Long", methods: [{name: "sum", parameterTypes: ["long", "long"]}]}]' $f > /tmp/m.json && mv /tmp/m.json $f
+          git diff
+      - run: mvn -B -ntp -Pnative-aot -DskipTests package
+      - name: Run with the grant, then without each half of it
+        run: |
+          ex=examples/interop/precompiled-java-long.atto; sum='--allow-host-method=java.lang.Long#sum(long,long)'
+          b="target/ores-aot --mode=aot --no-core-log"
+          out=$($b --allow=JAVA_INTEROP "$sum" $ex); echo "out=[$out]"; test "$out" = 42
+          refuse() { if $b "$@" > out.txt 2> err.txt; then echo "accepted: $*"; exit 1; fi; echo "refused: $*"; grep '^oreslang' err.txt || tail -1 err.txt; }
+          refuse --allow=JAVA_INTEROP $ex
+          refuse "$sum" $ex
+          refuse --allow=JAVA_INTEROP '--allow-host-method=java.lang.Long#toString(long)' $ex
+          sed 's/JLong.sum(40, 2)/JLong.toString(42)/' $ex > other.atto; grep -q toString other.atto
+          refuse --allow=JAVA_INTEROP "$sum" other.atto
+          echo LONG_SUM_PASS
