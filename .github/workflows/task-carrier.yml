@@ -1,0 +1,32 @@
+name: atto-source.java task carrier test d914897
+on:
+  push:
+    branches: [ci/atto-source-java-d914897-task-carrier]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        repository: atto-lang/atto-source.java
+        ref: d914897010cd374afd31bf95d8b67036509fc946
+        persist-credentials: false
+    - name: Verify source revision
+      run: |
+        test "$(git rev-parse HEAD)" = d914897010cd374afd31bf95d8b67036509fc946
+        test "$(git rev-parse 'HEAD^{tree}')" = 450ba057c81ad95599926739be68a8ef35f3c5a7
+    - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+      with:
+        version: '25.3'
+        java-version: '25'
+        distribution: graalvm
+        github-token: "${{ secrets.GITHUB_TOKEN }}"
+        cache: maven
+    - name: Run the class and IsolatedActorPoolsTest
+      run: mvn -B -ntp -Dtest='IsolatedActorTaskCarrierGuestTest,IsolatedActorPoolsTest' test
+    - name: Run the class 20 more times
+      run: |
+        for i in $(seq 20); do mvn -B -ntp -q surefire:test -Dtest=IsolatedActorTaskCarrierGuestTest || exit 1; echo "pass $i"; done
