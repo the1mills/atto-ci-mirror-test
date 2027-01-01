@@ -1,0 +1,35 @@
+name: checked u64 llvm b44a63f
+on:
+  push:
+permissions:
+  contents: read
+jobs:
+  checked-guests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [node, division]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.llvm
+          ref: b44a63f5eddca66fe7dd00848ccbb11447e90c3e
+          persist-credentials: false
+      - name: Check the source commit and tools
+        run: |
+          test "$(git rev-parse HEAD)" = b44a63f5eddca66fe7dd00848ccbb11447e90c3e
+          test "$(git rev-parse 'HEAD^{tree}')" = fd7a6bd3d5318c4af132b464bc9219991a27c99c
+          clang --version
+          clang++ --version
+          wasm-ld --version || { sudo apt-get update && sudo apt-get install -y lld; }
+          node --version
+      - name: Compile and execute real guests
+        if: matrix.suite == 'node'
+        run: |
+          ulimit -c 0
+          node --test tests/checked_u64_native_wasm.test.mjs
+      - name: Bounded quotient and cross-target checks
+        if: matrix.suite == 'division'
+        run: ATTO_U64_DIV_SOURCE="$PWD/tools/atto_checked_u64.cpp" python3 tests/checked_u64_division.py
