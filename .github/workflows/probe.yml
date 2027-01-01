@@ -1,5 +1,5 @@
 name: signature operators in cranelift, llvm and graal, full suites
-true: push
+'on': push
 permissions:
   contents: read
 jobs:
