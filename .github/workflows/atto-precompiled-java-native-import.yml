@@ -15,7 +15,7 @@ jobs:
         with:
           persist-credentials: false
           repository: atto-lang/atto-source.java
-          ref: 45cbfdbcd4ffe7c959e3b060acf1d2ebb780e88d
+          ref: 223833edcec3ee9cb5a589e803b5abf6deec4046
       - name: Provision pinned GraalVM JDK25 toolchain
         # setup-java installs GraalVM 25.0, which cannot build an image with Truffle 25.3.
         uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
@@ -26,7 +26,7 @@ jobs:
       - name: Bind evidence to exact pristine source HEAD before any build
         shell: bash
         env:
-          EXPECTED_HEAD: 45cbfdbcd4ffe7c959e3b060acf1d2ebb780e88d
+          EXPECTED_HEAD: 223833edcec3ee9cb5a589e803b5abf6deec4046
         run: |
           set -Eeuo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
@@ -39,7 +39,7 @@ jobs:
       - name: Execute native-image AttoLang guest with pinned JDK host-library import
         shell: bash
         env:
-          EXPECTED_HEAD: 45cbfdbcd4ffe7c959e3b060acf1d2ebb780e88d
+          EXPECTED_HEAD: 223833edcec3ee9cb5a589e803b5abf6deec4046
         run: |
           set -Eeuo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
