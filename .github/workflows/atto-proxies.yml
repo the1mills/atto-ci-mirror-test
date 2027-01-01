@@ -1,4 +1,4 @@
-name: carrier atto net proxy profile daa83d8
+name: carrier atto net proxy profile daa83d8 b
 on: push
 permissions:
   contents: read
@@ -42,25 +42,29 @@ jobs:
           sudo sysctl -qw kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
           cd /w/conformance/tools/proxy-lab; lab=target/release/proxy-lab
           # The reports are cut with head, which would otherwise end the step.
-          set +e +o pipefail
-          one() {
-            local name="$1"; shift
-            "$@" >/dev/null 2>&1 & local pid=$!
-            sleep 2
-            "$lab" load --with-origin --proxy 127.0.0.1:18180 --target /a/bytes/1024 --size 1024 --clients 64 --warm 2 --secs 24 >"/w/$name.load" 2>&1 & local load=$!
-            sleep 5
-            top -H -b -n 1 -d 1 -p "$pid" | head -24 >"/w/$name.top"
-            perf record -q -e cpu-clock -F 997 -g --call-graph dwarf,16384 -p "$pid" -o "/w/$name.dwarf" -- sleep 3 || true
-            perf record -q -e cpu-clock -F 4999 -p "$pid" -o "/w/$name.perf" -- sleep 6 || true
-            sudo timeout -s INT 4 strace -f -c -p "$pid" -o "/w/$name.strace" || true
-            wait "$load" || true
-            kill "$pid"; sleep 1; kill -9 "$pid" 2>/dev/null || true
-            echo "######## $name"; cat "/w/$name.load" "/w/$name.top"
-            echo "== by library"; perf report -i "/w/$name.perf" --stdio --no-children -s dso 2>/dev/null | grep -v '^#' | grep . | head -12
-            echo "== by function"; perf report -i "/w/$name.perf" --stdio --no-children -s dso,symbol 2>/dev/null | grep -v '^#' | grep . | head -70
-            echo "== with callees"; perf report -i "/w/$name.dwarf" --stdio --children -g none -s symbol 2>/dev/null | grep -v '^#' | grep . | head -90
-            echo "== system calls in 4 s under strace"; head -24 "/w/$name.strace"
-          }
-          g="--allow-net-listen=127.0.0.1:18180 --allow-net-connect=127.0.0.1:18181 --allow-net-connect=127.0.0.1:18182"
           # shellcheck disable=SC2086
-          for n in 1 4; do one "net-$n" env ATTO_ROOT_CARRIERS="$n" /w/out/AttoGuest $g; done
+          set +e +o pipefail
+          g="--allow-net-listen=127.0.0.1:18180 --allow-net-connect=127.0.0.1:18181 --allow-net-connect=127.0.0.1:18182"
+          start() { env "$@" /w/out/AttoGuest $g >/dev/null 2>&1 & pid=$!; sleep 2; }
+          finish() { kill "$pid"; sleep 1; kill -9 "$pid" 2>/dev/null; }
+          drive() { "$lab" load --with-origin --proxy 127.0.0.1:18180 --target /a/bytes/1024 --size 1024 --clients 64 --warm 2 --secs "$1"; }
+          echo "######## gc experiments, nothing attached"
+          for round in 1 2; do for n in 1 4; do
+            for v in "X=1" "DOTNET_gcConcurrent=0" "DOTNET_GCgen0size=0x4000000" "DOTNET_GCgen0size=0x1000000"; do
+              start ATTO_ROOT_CARRIERS="$n" "$v"; echo "carriers=$n $v"; drive 5; grep -E 'VmHWM' "/proc/$pid/status"; finish
+            done; done; done
+          for n in 1 4; do
+            start ATTO_ROOT_CARRIERS="$n"; drive 24 >"/w/$n.load" 2>&1 & load=$!
+            sleep 4
+            perf record -q -e cpu-clock -F 1499 -g --call-graph dwarf,16384 -p "$pid" -o "/w/$n.dwarf" -- sleep 4
+            perf record -q -e cpu-clock -F 4999 -p "$pid" -o "/w/$n.perf" -- sleep 6
+            sudo timeout -s INT 1 strace -f -y -e trace=read -p "$pid" -o "/w/$n.reads"
+            wait "$load"; finish
+            echo "######## flat-$n"; cat "/w/$n.load"
+            perf report -i "/w/$n.perf" --stdio --no-children -s dso,symbol 2>/dev/null | grep -v '^#' | grep . | head -400 | cut -c1-200
+            echo "######## children-$n"; perf report -i "/w/$n.dwarf" --stdio --children -g none -s symbol 2>/dev/null | grep -v '^#' | grep . | head -450 | cut -c1-230
+            for s in S_P_CoreLib_System_Threading_Monitor__Enter RhpNewFast RhpNewArray; do
+              echo "######## callers-$n $s"; perf report -i "/w/$n.dwarf" --stdio --no-children -g caller,0.5,callee,function,percent --max-stack 6 -S "$s" 2>/dev/null | grep -v '^#' | grep . | head -60 | cut -c1-200
+            done
+            echo "######## reads-$n"; grep -oE 'read\([0-9]+<[^>]*>' "/w/$n.reads" | sed -E 's/^read\([0-9]+//; s/[0-9]{3,}/N/g' | sort | uniq -c | sort -nr | head; head -3 "/w/$n.reads"
+          done
