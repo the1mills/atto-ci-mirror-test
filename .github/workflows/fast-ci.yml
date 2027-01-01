@@ -1,9 +1,9 @@
 ---
-name: atto-source.java fast-ci cdc9c69 (PR 4239, full suite)
+name: atto-source.java fast-ci main 2157117 (baseline for PR 4239)
 on:
   push:
     branches:
-    - ci/atto-source-java-cdc9c69-full
+    - ci/atto-source-java-main-2157117-for-4239
 permissions:
   contents: read
 jobs:
@@ -19,12 +19,12 @@ jobs:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
         repository: atto-lang/atto-source.java
-        ref: cdc9c695de9e9fed88661be2e5281b7c652abfbb
+        ref: 21571171e9f01fe860419efbdda73a369aa69fbb
         persist-credentials: false
     - name: Verify source revision
       run: |
-        test "$(git rev-parse HEAD)" = cdc9c695de9e9fed88661be2e5281b7c652abfbb
-        test "$(git rev-parse 'HEAD^{tree}')" = 417fee128dce91c2503d106a53b84dfb87f6164b
+        test "$(git rev-parse HEAD)" = 21571171e9f01fe860419efbdda73a369aa69fbb
+        test "$(git rev-parse 'HEAD^{tree}')" = 5e53f7a5553106268dd88c2bec4217876872f636
     - name: Verify read-only Actions triage unit tests
       run: python3 -m unittest discover -s tests -p 'test_ci_run_triage.py' -v
     - name: Set up GraalVM
