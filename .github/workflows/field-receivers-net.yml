@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with: {repository: atto-lang/atto-source.net, ref: 296b92fc5d2785978f1781928a715048cdf56c04, persist-credentials: false}
+        with: {repository: atto-lang/atto-source.net, ref: 3611e7e3af968925f25c3262f43b251a5f8cac31, persist-credentials: false}
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with: {repository: atto-lang/atto-platform-conformance, ref: 8f7ca8e431570572876ea83389b99d1273f64eb3, path: conformance, persist-credentials: false}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -26,7 +26,7 @@ jobs:
         run: node conformance/bin/std-async-composition-v1.mjs --backend net --suite field-receivers-v1 -- scripts/run-nominal-main.sh "$RUNNER_TEMP/compiler" "$RUNNER_TEMP/runtime" || true
       - if: always()
         run: |
-          ci/test-shared-programs.sh "$RUNNER_TEMP/compiler" "$RUNNER_TEMP/runtime" actor-pools-v1 tasks-v1 actor-tasks-v1 task-scope-v1 cleanup-v1 threads-v1 return-owner-v1
+          ci/test-shared-programs.sh "$RUNNER_TEMP/compiler" "$RUNNER_TEMP/runtime" actor-pools-v1 tasks-v1 actor-tasks-v1 task-scope-v1 cleanup-v1 threads-v1 return-owner-v1 enums-v1
           ci/test-nominal-programs.sh "$RUNNER_TEMP/compiler" "$RUNNER_TEMP/runtime"
   full:
     runs-on: ubuntu-24.04
@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [296b92fc5d2785978f1781928a715048cdf56c04, 26ec1409b6b0df3b07d37f715a77e662d7f75b48]
+        ref: [3611e7e3af968925f25c3262f43b251a5f8cac31, 2db8d1bc8b31b86a2bab3fd0e30ff4a8164db60f]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with: {repository: atto-lang/atto-source.net, ref: '${{ matrix.ref }}', persist-credentials: false}
