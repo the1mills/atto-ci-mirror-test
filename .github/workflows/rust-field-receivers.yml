@@ -14,7 +14,7 @@ jobs:
     env: {RUST_MIN_STACK: '16777216', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_TEST_DEBUG: '0'}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with: {repository: atto-lang/atto-source.rs, ref: 'e4e0ef144748bc7e5b2b6d332f92196c1a0bb6c2', persist-credentials: false}
+        with: {repository: atto-lang/atto-source.rs, ref: '69b60fc4216a127f4344f815c36c336ba85038d2', persist-credentials: false}
       - run: rustup toolchain install 1.85.1 --profile minimal && rustup default 1.85.1
       - shell: bash
         run: |
@@ -31,7 +31,7 @@ jobs:
     env: {ATTOC: target/release/attoc, ATTO_COMPILER_BIN: target/release/attoc, ATTO_COMPILER_WASM: target/wasm32-unknown-unknown/release/atto_compiler.wasm}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with: {repository: atto-lang/atto-source.rs, ref: 'e4e0ef144748bc7e5b2b6d332f92196c1a0bb6c2', persist-credentials: false}
+        with: {repository: atto-lang/atto-source.rs, ref: '69b60fc4216a127f4344f815c36c336ba85038d2', persist-credentials: false}
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with: {repository: atto-lang/atto-platform-conformance, ref: '58647cee180dfd81a6f5bce5a71119101325075d', path: conformance, persist-credentials: false}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
