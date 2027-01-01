@@ -1,4 +1,4 @@
-name: signature operators in cranelift, llvm and graal, full suites
+name: cranelift and llvm drafts, full suites
 on: push
 permissions:
   contents: read
@@ -10,10 +10,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        side: [new]
+        side: [new, main]
         part: [1, 2, 3, 4, 5, 6, 7, 8, nominal, root, node]
     env:
-      SHA: ${{ matrix.side == 'new' && '1c3357a4b577a6fe907b3936ce6babfcafe57b87' || '624fda64a3d5f4936a3d579efaa22ce567daa451' }}
+      SHA: ${{ matrix.side == 'new' && '9259c09868a160bca35bae20385b80afa6da6d9d' || '4a3abd8ce94d5a4b9458fbc2983499b1dc14ece8' }}
       PART: ${{ matrix.part }}
     steps:
       - run: |
@@ -66,7 +66,7 @@ jobs:
         - guests
     steps:
     - env:
-        SHA: abf9e4be5c58b61a22bcb696b99e6637d7d58345
+        SHA: 07884f4ee4c2cbb9d481552ae2f6dfd5b70f6cc6
       run: 'git init -q src && cd src
 
         git fetch -q --depth 1 https://github.com/atto-lang/atto-source.cranelift.git $SHA
