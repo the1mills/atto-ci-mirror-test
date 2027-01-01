@@ -1,9 +1,9 @@
-name: carrier atto proxies 8f8e82a
+name: carrier atto proxies 4982ef0
 on: push
 permissions:
   contents: read
 env:
-  LAB: 8f8e82a861eff2ac3843eb7348bad089a2d9c94a
+  LAB: 4982ef017029dc5ff8c876765d8a869d1f4ec414
   LLVM: ebc429637bde6ec434ddfd7d76d6c8ca01308255
   REVERSE: 08c96ad4511c6780134873b706a6d841a27cf6ef
   FORWARD: b7eacc72d87a842f80bced939d06c255d7c11a38
@@ -52,7 +52,7 @@ jobs:
     needs: build
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 90
     steps:
       - name: Fetch sources at their pinned commits
         run: |
@@ -87,17 +87,21 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           cd /w/conformance/tools/proxy-lab
-          export WARM=4 SECS=3 ROUNDS=3
+          export WARM=2 SECS=3 ROUNDS=3
           run() { ./compare.sh | tee -a "$GITHUB_STEP_SUMMARY" || touch /w/failed; }
-          row() { printf '%s\t127.0.0.1:%s\t%s\n' "$@"; }
-          refs() { row nginx 18180 "./nginx.sh $1"; row real-pingora 18180 "env THREADS=$1 reference-pingora/target/release/reference-pingora"; }
+          title() { printf '\n### %s\n\n' "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          row() { printf '%s\t127.0.0.1:%s\t%s\t%s\n' "$1" "$2" "$3" "${4:-2}"; }
+          nginx() { row "nginx-$1" 18180 "./nginx.sh $1"; }
+          real() { row "real-pingora-$1" 18180 "env THREADS=$1 reference-pingora/target/release/reference-pingora"; }
+          # The JVM backends choose their own number of threads and need a long warm-up.
+          atto() { for b in llvm cranelift net; do row "atto-$b-4" "$2" "/w/out/$b/$1 4"; done; for b in java graal; do row "atto-$b" "$2" "/w/out/$b/$1" 30; done; }
           set -o pipefail
-          echo '### Reverse proxy, 1 worker thread or carrier' | tee -a "$GITHUB_STEP_SUMMARY"
-          { refs 1; for b in llvm cranelift net; do row "atto-$b" 18180 "/w/out/$b/reverse 1"; done; } | run
-          echo '### Reverse proxy, 4 (the JVM backends choose for themselves)' | tee -a "$GITHUB_STEP_SUMMARY"
-          { refs 4; for b in llvm cranelift net java graal; do row "atto-$b" 18180 "/w/out/$b/reverse 4"; done; } | run
-          echo '### Pingora clone, 4' | tee -a "$GITHUB_STEP_SUMMARY"
-          { row real-pingora 18180 "env THREADS=4 reference-pingora/target/release/reference-pingora"; for b in llvm cranelift net java graal; do row "atto-$b" 18185 "/w/out/$b/pingora 4"; done; } | run
-          echo '### Forward proxy, 4' | tee -a "$GITHUB_STEP_SUMMARY"
-          for b in llvm cranelift net java graal; do row "atto-$b" 18190 "/w/out/$b/forward 4"; done | TARGET=http://127.0.0.1:18181 run
+          title 'Reverse proxy by number of worker threads or carriers'
+          { for n in 1 2 4; do nginx $n; real $n; for b in llvm cranelift net; do row "atto-$b-$n" 18180 "/w/out/$b/reverse $n"; done; done; } | run
+          title 'Reverse proxy'
+          { nginx 4; real 4; atto reverse 18180; } | run
+          title 'Pingora clone'
+          { real 4; atto pingora 18185; } | run
+          title 'Forward proxy'
+          atto forward 18190 | TARGET=http://127.0.0.1:18181 run
           test ! -e /w/failed
