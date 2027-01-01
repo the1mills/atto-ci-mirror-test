@@ -1,0 +1,103 @@
+name: carrier atto request cost 0ceef12
+on: push
+permissions:
+  contents: read
+env:
+  LAB_SHA: 8f0c9972801610d195c4d90094417b3282a3a838
+  BEFORE: ebc429637bde6ec434ddfd7d76d6c8ca01308255
+  AFTER: 0ceef12d7fbf53f3810ec92b22c901b77b2c63e9
+  REVERSE: 08c96ad4511c6780134873b706a6d841a27cf6ef
+  FORWARD: b7eacc72d87a842f80bced939d06c255d7c11a38
+  PINGORA: ad6e3eafbbd0c0f8258b784a4337919144c34f9b
+defaults:
+  run:
+    shell: bash
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Fetch
+        run: |
+          sudo mkdir -p /w && sudo chown "$USER" /w && git init -q /w/c && cd /w/c
+          git fetch -q --depth 1 https://github.com/atto-lang/atto-source.llvm.git "$AFTER" && git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$AFTER"; sudo apt-get update -qq && sudo apt-get install -y -qq clang
+      - name: Runtime tests with sanitizers
+        run: |
+          cd /w/c; R=src/main/cpp/oreslang/runtime; bad=0
+          t() { local san="$1" n="$2"; shift 2; clang -std=c11 -D_GNU_SOURCE -O1 -g -pthread -UNDEBUG -Isrc/main/cpp -fsanitize=$san "$@" -o /w/t -lm && timeout 120 /w/t >/w/log 2>&1; local rc=$?; echo "$n $san exit $rc"; [[ $rc == 0 ]] || { tail -30 /w/log; bad=1; }; }
+          for s in address,undefined thread; do t $s scheduler-io tests/native_actor_scheduler_io_test.c $R/NativeActorScheduler.c; done
+          t address,undefined string -DORESLANG_STRING_TEST_GENERATION=1 tests/native_string_region_test.c $R/NativeStringRegion.c
+          t address,undefined frames tests/native_actor_logical_frames_v1_test.c $R/NativeActorLogicalFramesV1.c
+          t address,undefined record -DORESLANG_RECORD_TEST_ALLOC_FAILURE=1 tests/native_record_region_test.c $R/NativeRecordRegion.c
+          t address,undefined array tests/native_int_array_region_test.c $R/NativeIntArrayRegion.c
+          exit $bad
+      - name: HTTP and scheduler tests from CMake
+        if: ${{ !cancelled() }}
+        run: |
+          cd /w/c && cmake -S . -B /w/b -DCMAKE_BUILD_TYPE=Release >/w/cfg 2>&1 || { tail -40 /w/cfg; exit 1; }
+          cmake --build /w/b -j4 --target help | sed 's/^\.\.\. //; s/:.*//' | grep -E '^oreslang-native-(http|source-http|actor-scheduler|string-region|record|int-array|actor-string|actor-logical)[a-z0-9-]*test$' >/w/targets; cat /w/targets
+          cmake --build /w/b -j4 --target $(cat /w/targets) 2>&1 | tail -15
+          ctest --test-dir /w/b --output-on-failure -R 'native_(http|source_http|actor_scheduler|string_region|record|int_array|actor_string|actor_logical)' 2>&1 | tail -60
+  speed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - name: Fetch sources at their pinned commits
+        run: |
+          get() { git init -q "$2"; git -C "$2" fetch -q --depth 1 "https://github.com/$1.git" "$3"; git -C "$2" checkout -q --detach FETCH_HEAD; test "$(git -C "$2" rev-parse HEAD)" = "$3"; }
+          sudo mkdir -p /w && sudo chown "$USER" /w && cd /w
+          get atto-lang/atto-platform-conformance conformance "$LAB_SHA"
+          get atto-poc/atto-reverse-proxy-demo.atto guests/reverse "$REVERSE"
+          get atto-poc/atto-forward-proxy-demo.atto guests/forward "$FORWARD"
+          get atto-poc/atto-pingora-clone.atto guests/pingora "$PINGORA"
+          get atto-lang/atto-source.llvm before "$BEFORE"; get atto-lang/atto-source.llvm after "$AFTER"
+      - name: Build
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq clang nginx-light cmake
+          cd /w && for v in before after; do conformance/tools/proxy-lab/build-atto.sh llvm "$v" guests "out/$v"; done; ls out/*
+          cd conformance/tools/proxy-lab && cargo build --release --locked && cargo build --release --locked --manifest-path reference-pingora/Cargo.toml
+          lscpu | grep -E 'Model name|^CPU\(s\)'
+      - name: Wire checks
+        run: |
+          cd /w/conformance/tools/proxy-lab; lab=target/release/proxy-lab; bad=0
+          for c in 1 4; do for k in reverse:18180 forward:18190 pingora:18185; do
+            echo "===== after ${k%:*} carriers=$c"; "$lab" wire "${k%:*}" --proxy "127.0.0.1:${k#*:}" -- "/w/out/after/${k%:*}" "$c" || bad=1
+          done; done; exit $bad
+      - name: Compare under load
+        if: ${{ !cancelled() }}
+        run: |
+          cd /w/conformance/tools/proxy-lab; export WARM=2 SECS=4 ROUNDS=5; set -o pipefail
+          row() { printf '%s\t127.0.0.1:18180\t%s\t2\n' "$1" "$2"; }
+          for n in 1 4; do
+            printf '\n### Reverse proxy, %s threads\n\n' $n
+            { row "nginx-$n" "./nginx.sh $n"; row "real-pingora-$n" "env THREADS=$n reference-pingora/target/release/reference-pingora"
+              for v in before after; do row "atto-$v-$n" "/w/out/$v/reverse $n"; done; } | ./compare.sh
+          done | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Profile one worker thread
+        if: ${{ !cancelled() }}
+        run: |
+          set +e +o pipefail
+          sudo apt-get install -y -qq strace "linux-tools-$(uname -r)" linux-tools-common
+          sudo sysctl -qw kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
+          cd /w/conformance/tools/proxy-lab; lab=target/release/proxy-lab
+          one() {
+            local name="$1"; shift
+            "$@" >/dev/null 2>&1 & local pid=$!
+            sleep 2
+            "$lab" load --with-origin --proxy 127.0.0.1:18180 --target /a/bytes/1024 --size 1024 --clients 64 --warm 2 --secs 24 >"/w/$name.load" 2>&1 & local load=$!
+            sleep 5
+            perf record -q -e cpu-clock -F 997 -g --call-graph dwarf,16384 -p "$pid" -o "/w/$name.dwarf" -- sleep 3 || true
+            perf record -q -e cpu-clock -F 4999 -p "$pid" -o "/w/$name.perf" -- sleep 6 || true
+            sudo timeout -s INT 4 strace -f -c -p "$pid" -o "/w/$name.strace" || true
+            wait "$load" || true
+            kill "$pid"; sleep 1; kill -9 "$pid" 2>/dev/null || true
+            echo "######## $name"; cat "/w/$name.load"
+            echo "== by library"; perf report -i "/w/$name.perf" --stdio --no-children -s dso 2>/dev/null | grep -v '^#' | grep . | head -12
+            echo "== by function"; perf report -i "/w/$name.perf" --stdio --no-children -s dso,symbol 2>/dev/null | grep -v '^#' | grep . | head -70
+            echo "== with callees"; perf report -i "/w/$name.dwarf" --stdio --children -g none -s symbol 2>/dev/null | grep -v '^#' | grep . | head -90
+            echo "== system calls in 4 s under strace"; head -24 "/w/$name.strace"
+          }
+          one after /w/out/after/reverse.bin 0 256 1 --allow-net-listen=127.0.0.1:18180 --allow-net-connect=127.0.0.1:18181 --allow-net-connect=127.0.0.1:18182
+          one pingora env THREADS=1 reference-pingora/target/release/reference-pingora
+          exit 0
