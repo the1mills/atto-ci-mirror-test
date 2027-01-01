@@ -1,0 +1,74 @@
+name: 'atto-source.llvm: typed-actor-receives-frontend.yml'
+'on':
+- push
+permissions:
+  contents: read
+jobs:
+  checked-rust-frontend-wasm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_NET_OFFLINE: 'true'
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        persist-credentials: false
+        ref: ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+        repository: atto-lang/atto-source.llvm
+    - name: Verify pinned source tree
+      run: 'test "$(git -C . rev-parse HEAD)" = ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+
+        test "$(git -C . rev-parse ''HEAD^{tree}'')" = ea1991ff015cc152799f199df55897c85d0f76cb
+
+        '
+    - name: Fail on wrong checkout and report exact source tree
+      shell: bash
+      env:
+        EXPECTED_HEAD: ${{ 'ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1' || 'ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1' }}
+      run: 'set -euo pipefail
+
+        [[ "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ ]]
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        echo "ATTO_LLVM_RUST_FRONTEND_HEAD=$EXPECTED_HEAD"
+
+        echo "ATTO_LLVM_RUST_FRONTEND_TREE=$(git rev-parse ''HEAD^{tree}'')"
+
+        '
+    - name: Compile byte-identical actor DATA effect graph and tests
+      run: 'set -euo pipefail
+
+        rustc --version
+
+        rustc --edition=2021 --test -D warnings frontend/src/actor_send_effect_graph.rs -o "$RUNNER_TEMP/actor-effect-tests"
+
+        "$RUNNER_TEMP/actor-effect-tests"
+
+        '
+    - name: Compile real typed-actor frontend tests and verify produced Wasm
+      run: 'cargo --version
+
+        cargo test --offline --locked --manifest-path frontend/Cargo.toml --test typed_actor_receives --test actor_handle_state
+
+        cargo build --offline --locked --manifest-path frontend/Cargo.toml --bin attoc
+
+        ATTOC=frontend/target/debug/attoc node frontend/tests/actor_handle_state_guest.mjs
+
+        '
+    - name: Execute contextual specialization compiler and real Wasm guests
+      env:
+        RUST_MIN_STACK: '16777216'
+      run: 'cargo test --offline --locked --manifest-path frontend/Cargo.toml --lib contextual_specialization::tests
+
+        cargo test --offline --locked --manifest-path frontend/Cargo.toml --lib contextual_specialization::tests::guest_capture -- --ignored
+
+        '
+    - name: Do not count frontend Wasm as native LLVM or actor runtime parity
+      run: 'echo ''RUST_FRONTEND_TYPED_RECEIVES_SOURCE_WASM=TESTED''
+
+        echo ''LLVM_CPP_NATIVE_AOT=NOT_EXECUTED''
+
+        echo ''ACTOR_CONTROL_DATA_RUNTIME=NOT_EXECUTED''
+
+        '

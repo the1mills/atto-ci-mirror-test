@@ -1,0 +1,37 @@
+name: 'atto-source.llvm: browser-return-first-bullet.yml'
+'on':
+- push
+permissions:
+  contents: read
+jobs:
+  exact-browser-source-wasm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+        persist-credentials: false
+        repository: atto-lang/atto-source.llvm
+    - name: Verify pinned source tree
+      run: 'test "$(git -C . rev-parse HEAD)" = ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+
+        test "$(git -C . rev-parse ''HEAD^{tree}'')" = ea1991ff015cc152799f199df55897c85d0f76cb
+
+        '
+    - name: Verify exact immutable Git checkout
+      env:
+        EXPECTED_HEAD: ${{ 'ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1' || 'ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1' }}
+      run: "set -euo pipefail\n[[ \"$EXPECTED_HEAD\" =~ ^[0-9a-f]{40}$ ]]\ntest \"$(git rev-parse HEAD)\" = \"$EXPECTED_HEAD\"\ntest -z \"$(git status --porcelain --untracked-files=all)\"\nfor path in frontend/src/lexer.rs frontend/src/parser.rs frontend/tests/return_first_bullet.rs frontend/tests/nos_color_pilot.rs; do\n  test \"$(git ls-files -s -- \"$path\" | cut -d' ' -f1)\" = \"100644\"\ndone\nprintf 'head=%s tree=%s\\n' \"$EXPECTED_HEAD\" \"$(git rev-parse HEAD^{tree})\"\n"
+    - name: Run Rust frontend parser and guest Wasm-emission tests
+      run: 'cargo test --locked --manifest-path frontend/Cargo.toml --test return_first_bullet
+
+        cargo test --locked --manifest-path frontend/Cargo.toml --lib
+
+        cargo test --locked --manifest-path frontend/Cargo.toml --test nos_color_pilot
+
+        '
+    - name: Bound claim
+      run: 'echo ''Browser subset only: explicit nos test executes emitted scalar Wasm via Node; no native C++ LLVM parity or full suspension lowering certified.''
+
+        '

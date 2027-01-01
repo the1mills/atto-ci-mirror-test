@@ -1,0 +1,45 @@
+name: 'atto-source.llvm: frontend-typed-return-switch-guest.yml'
+'on':
+- push
+permissions:
+  contents: read
+jobs:
+  guest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+        persist-credentials: false
+        repository: atto-lang/atto-source.llvm
+    - name: Verify pinned source tree
+      run: 'test "$(git -C . rev-parse HEAD)" = ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+
+        test "$(git -C . rev-parse ''HEAD^{tree}'')" = ea1991ff015cc152799f199df55897c85d0f76cb
+
+        '
+    - name: Build and execute exact source
+      env:
+        EXPECTED_HEAD: ${{ 'ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1' }}
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        test -z "$(git status --porcelain)"
+
+        cd frontend
+
+        cargo build --locked --bin attoc
+
+        ATTOC="$PWD/target/debug/attoc" node tests/typed-switch-guest.mjs
+
+        ATTOC="$PWD/target/debug/attoc" node tests/typed-braced-return-match-guest.mjs
+
+        cargo test --locked --test return_match_completion
+
+        cargo test --locked --test bare_invocation_root_v1
+
+        ATTOC="$PWD/target/debug/attoc" node tests/marker-free-invocation-guest.mjs
+
+        '

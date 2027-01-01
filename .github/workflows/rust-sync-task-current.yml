@@ -1,0 +1,51 @@
+name: 'atto-source.llvm: rust-sync-task-current.yml'
+'on':
+- push
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+        persist-credentials: false
+        repository: atto-lang/atto-source.llvm
+    - name: Verify pinned source tree
+      run: 'test "$(git -C . rev-parse HEAD)" = ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+
+        test "$(git -C . rev-parse ''HEAD^{tree}'')" = ea1991ff015cc152799f199df55897c85d0f76cb
+
+        '
+    - name: Pin source and build compiler
+      env:
+        EXPECTED_HEAD: ${{ 'ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1' || 'ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1' }}
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        git log -1 --format=''%H %T''
+
+        test -z "$(git status --porcelain)"
+
+        rustc --version
+
+        clang --version
+
+        cargo test --locked --manifest-path frontend/Cargo.toml
+
+        cargo build --locked --release --bin atto-llvm
+
+        '
+    - name: Execute real LLVM native guests and negative no-artifact checks
+      run: 'set -euo pipefail
+
+        rustc --edition=2021 -O tests/rust_sync_task_current_e2e.rs -o /tmp/atto-inline-task-current
+
+        sha256sum target/release/atto-llvm /tmp/atto-inline-task-current
+
+        timeout 300 /tmp/atto-inline-task-current "$PWD/target/release/atto-llvm" "$(command -v clang)"
+
+        '

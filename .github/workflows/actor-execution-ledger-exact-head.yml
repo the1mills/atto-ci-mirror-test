@@ -1,0 +1,95 @@
+name: 'atto-source.llvm: actor-execution-ledger-exact-head.yml'
+'on':
+- push
+permissions:
+  contents: read
+jobs:
+  actor-ledger-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+    - name: Checkout original repository immutable head
+      uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+        persist-credentials: false
+        repository: atto-lang/atto-source.llvm
+    - name: Verify pinned source tree
+      run: 'test "$(git -C . rev-parse HEAD)" = ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+
+        test "$(git -C . rev-parse ''HEAD^{tree}'')" = ea1991ff015cc152799f199df55897c85d0f76cb
+
+        '
+    - name: Verify exact commit and Git blobs
+      shell: bash
+      run: "set -euo pipefail\nhead=\"$(git rev-parse HEAD)\"\ntree=\"$(git rev-parse 'HEAD^{tree}')\"\necho \"EXACT_HEAD=$head EXACT_TREE=$tree\"\nif [[ \"${{ 'pull_request' }}\" == \"pull_request\" ]]; then\n  test \"$head\" = \"${{ 'ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1' }}\"\nfi\n# Fail if the checked-out compiler or actor source was changed by\n# checkout hooks or generated files before the immutable blob audit.\ntest -z \"$(git status --porcelain --untracked-files=all)\"\nfor path in \\\n  src/main/cpp/oreslang/runtime/ActorExecutionLedger.hpp \\\n  src/main/cpp/oreslang/runtime/ActorLedgerLeaseAdapter.hpp \\\n  src/main/cpp/oreslang/runtime/NativeActorScheduler.c \\\n  src/main/cpp/oreslang/runtime/NativeActorScheduler.h \\\n  src/main/cpp/oreslang/runtime/NativeExecutionAuthority.h \\\n  src/main/cpp/oreslang/runtime/NativeExecutionContext.h \\\n  src/main/cpp/oreslang/runtime/NativePhysicalTurnGate.h \\\n  tests/native_actor_execution_ledger_test.cpp \\\n  tests/native_actor_ledger_scheduler_bridge_test.cpp \\\n  tests/native_actor_retained_data_stop_test.c \\\n  tests/native_actor_retained_data_ordering_test.c \\\n  tests/native_actor_retained_cleanup_autoadmit_test.c \\\n  tests/native_actor_retained_cleanup_unused_reservation_test.c \\\n  tests/native_actor_retained_stop_wake_race_test.c \\\n  src/main/cpp/oreslang/runtime/ActorOwnedI64Heap.c \\\n  src/main/cpp/oreslang/runtime/ActorOwnedI64Heap.h \\\n  src/main/cpp/oreslang/runtime/PinnedContinuationGate.hpp \\\n  src/main/cpp/oreslang/runtime/AsyncIoCompletionGate.hpp \\\n  tests/actor_owned_heap_lifecycle_test.cpp \\\n  tests/pinned_actor_heap_suspend_test.cpp \\\n  tests/source_actor_await_trace_runtime_test.c \\\n  src/main/cpp/oreslang/runtime/NativeOresVM.c \\\n  src/main/cpp/oreslang/runtime/NativeActorFuture.c \\\n  src/main/cpp/oreslang/runtime/SourceActorBootstrap.c \\\n  src/main/cpp/oreslang/runtime/NativeExecutionContextStore.c \\\n  src/main/cpp/oreslang/runtime/NativeContinuationStore.c \\\n  src/main/cpp/oreslang/runtime/NativeAwaitTraceBridge.c \\\n  src/main/cpp/oreslang/runtime/NativeLogicalTrace.c \\\n  src/main/cpp/oreslang/runtime/NativeActorLogicalFramesV1.c \\\n  tests/native_actor_compiled_guest_ledger_bridge_test.c \\\n  tests/rust-harness/src/retained_guest.rs \\\n  tests/fixtures/native-retained-guest-steps.atto \\\n  tests/fixtures/source-actor-suspend-method-reject.ores; do\n  expected=\"$(git rev-parse \"HEAD:$path\")\"\n  actual=\"$(git hash-object \"$path\")\"\n  test \"$actual\" = \"$expected\"\n  echo \"EXACT_BLOB $path $actual\"\ndone\n"
+    - name: GCC and Clang strict native execution
+      shell: bash
+      run: "set -euo pipefail\nmkdir -p build/actor-ledger-gate\nfor cxx in g++ clang++; do\n  \"$cxx\" -std=c++17 -O2 -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n    -Isrc/main/cpp tests/native_actor_execution_ledger_test.cpp \\\n    -o \"build/actor-ledger-gate/test-${cxx//+/p}\"\n  \"build/actor-ledger-gate/test-${cxx//+/p}\"\ndone\n"
+    - name: Clang ASan and UBSan
+      shell: bash
+      env:
+        ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+        UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+      run: "set -euo pipefail\nclang++ -std=c++17 -O1 -g -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n  -fsanitize=address,undefined -fno-omit-frame-pointer \\\n  -Isrc/main/cpp tests/native_actor_execution_ledger_test.cpp \\\n  -o build/actor-ledger-gate/test-sanitized\nbuild/actor-ledger-gate/test-sanitized\n"
+    - name: Exact-head actor-owned heap negative and pinned-loan regressions
+      shell: bash
+      run: "set -euo pipefail\n# Existing CMake fixtures cover foreign slots, stale turns, borrowed\n# mutation, actor reentry, cancellation and physical loan quiescence.\nfor tool in gcc clang; do\n  if [[ \"$tool\" = gcc ]]; then cxx=g++; else cxx=clang++; fi\n  \"$tool\" -std=c11 -O2 -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n    -pthread -Isrc/main/cpp -c \\\n    src/main/cpp/oreslang/runtime/ActorOwnedI64Heap.c \\\n    -o \"build/actor-ledger-gate/heap-$tool.o\"\n  for fixture in actor_owned_heap_lifecycle_test pinned_actor_heap_suspend_test; do\n    wrap=()\n    if [[ \"$fixture\" == actor_owned_heap_lifecycle_test ]]; then\n      wrap=(-Wl,--wrap=calloc -Wl,--wrap=free)\n    fi\n    \"$cxx\" -std=c++17 -O2 -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n      -pthread -Isrc/main/cpp \"tests/$fixture.cpp\" \\\n      \"build/actor-ledger-gate/heap-$tool.o\" \"${wrap[@]}\" \\\n      -o \"build/actor-ledger-gate/$fixture-$tool\"\n    \"build/actor-ledger-gate/$fixture-$tool\"\n  done\ndone\n"
+    - name: Exact-head actor-owned heap Clang ASan and UBSan
+      shell: bash
+      env:
+        ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+        UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+      run: "set -euo pipefail\nclang -std=c11 -O1 -g -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n  -pthread -fsanitize=address,undefined -fno-omit-frame-pointer \\\n  -Isrc/main/cpp -c \\\n  src/main/cpp/oreslang/runtime/ActorOwnedI64Heap.c \\\n  -o build/actor-ledger-gate/heap-sanitized.o\nfor fixture in actor_owned_heap_lifecycle_test pinned_actor_heap_suspend_test; do\n  wrap=()\n  if [[ \"$fixture\" == actor_owned_heap_lifecycle_test ]]; then\n    wrap=(-Wl,--wrap=calloc -Wl,--wrap=free)\n  fi\n  clang++ -std=c++17 -O1 -g -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n    -pthread -fsanitize=address,undefined -fno-omit-frame-pointer \\\n    -Isrc/main/cpp \"tests/$fixture.cpp\" \\\n    build/actor-ledger-gate/heap-sanitized.o \"${wrap[@]}\" \\\n    -o \"build/actor-ledger-gate/$fixture-sanitized\"\n  \"build/actor-ledger-gate/$fixture-sanitized\"\ndone\n"
+    - name: Existing native source actor trace runtime regression
+      shell: bash
+      run: "set -euo pipefail\n# This target is already registered as source_actor_await_trace_runtime\n# in CMakeLists.txt. Run directly here without requiring the LLVM\n# compiler build or a cross-organization checkout.\nfor tool in gcc clang; do\n  \"$tool\" -std=c11 -O2 -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n    -pthread -Isrc/main/cpp \\\n    tests/source_actor_await_trace_runtime_test.c \\\n    src/main/cpp/oreslang/runtime/ActorOwnedI64Heap.c \\\n    src/main/cpp/oreslang/runtime/NativeActorScheduler.c \\\n    src/main/cpp/oreslang/runtime/NativeOresVM.c \\\n    src/main/cpp/oreslang/runtime/NativeActorFuture.c \\\n    src/main/cpp/oreslang/runtime/SourceActorBootstrap.c \\\n    src/main/cpp/oreslang/runtime/NativeExecutionContextStore.c \\\n    src/main/cpp/oreslang/runtime/NativeContinuationStore.c \\\n    src/main/cpp/oreslang/runtime/NativeAwaitTraceBridge.c \\\n    src/main/cpp/oreslang/runtime/NativeLogicalTrace.c \\\n    src/main/cpp/oreslang/runtime/NativeActorLogicalFramesV1.c \\\n    -o \"build/actor-ledger-gate/source-trace-$tool\"\n  \"build/actor-ledger-gate/source-trace-$tool\"\ndone\n"
+    - name: Real native scheduler DATA/WAKE bridge under GCC and Clang
+      shell: bash
+      run: "set -euo pipefail\nfor tool in gcc clang; do\n  case \"$tool\" in\n    gcc) cxx=g++ ;;\n    clang) cxx=clang++ ;;\n  esac\n  \"$tool\" -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -pthread \\\n    -Isrc/main/cpp -c src/main/cpp/oreslang/runtime/NativeActorScheduler.c \\\n    -o \"build/actor-ledger-gate/scheduler-$tool.o\"\n  \"$cxx\" -std=c++17 -O2 -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n    -pthread -Isrc/main/cpp \\\n    tests/native_actor_ledger_scheduler_bridge_test.cpp \\\n    \"build/actor-ledger-gate/scheduler-$tool.o\" \\\n    -o \"build/actor-ledger-gate/bridge-$tool\"\n  \"build/actor-ledger-gate/bridge-$tool\"\ndone\n"
+    - name: Retained DATA mailbox quota, STOP and physical retirement
+      shell: bash
+      run: "set -euo pipefail\nfor tool in gcc clang; do\n  \"$tool\" -std=c11 -O2 -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n    -pthread -Isrc/main/cpp \\\n    tests/native_actor_retained_data_stop_test.c \\\n    src/main/cpp/oreslang/runtime/NativeActorScheduler.c \\\n    -o \"build/actor-ledger-gate/retained-stop-$tool\"\n  \"build/actor-ledger-gate/retained-stop-$tool\"\ndone\n"
+    - name: Retained A blocks later DATA B until authenticated WAKE
+      shell: bash
+      run: "set -euo pipefail\nfor tool in gcc clang; do\n  \"$tool\" -std=c11 -O2 -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n    -pthread -Isrc/main/cpp \\\n    tests/native_actor_retained_data_ordering_test.c \\\n    src/main/cpp/oreslang/runtime/NativeActorScheduler.c \\\n    -o \"build/actor-ledger-gate/retained-order-$tool\"\n  \"build/actor-ledger-gate/retained-order-$tool\"\ndone\n"
+    - name: STOP pre-reserved cleanup success and explicit failure
+      shell: bash
+      run: "set -euo pipefail\nfor tool in gcc clang; do\n  \"$tool\" -std=c11 -O2 -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n    -pthread -Isrc/main/cpp \\\n    tests/native_actor_retained_cleanup_autoadmit_test.c \\\n    src/main/cpp/oreslang/runtime/NativeActorScheduler.c \\\n    -o \"build/actor-ledger-gate/prepaid-cleanup-$tool\"\n  \"build/actor-ledger-gate/prepaid-cleanup-$tool\"\ndone\n"
+    - name: Normal Future resumes and returns unused cleanup credit
+      shell: bash
+      run: "set -euo pipefail\nfor tool in gcc clang; do\n  \"$tool\" -std=c11 -O2 -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n    -pthread -Isrc/main/cpp \\\n    tests/native_actor_retained_cleanup_unused_reservation_test.c \\\n    src/main/cpp/oreslang/runtime/NativeActorScheduler.c \\\n    -o \"build/actor-ledger-gate/unused-cleanup-$tool\"\n  \"build/actor-ledger-gate/unused-cleanup-$tool\"\ndone\n"
+    - name: Competing STOP and Future wake publication under native scheduler
+      shell: bash
+      run: "set -euo pipefail\nfor tool in gcc clang; do\n  \"$tool\" -std=c11 -O2 -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n    -pthread -Isrc/main/cpp \\\n    tests/native_actor_retained_stop_wake_race_test.c \\\n    src/main/cpp/oreslang/runtime/NativeActorScheduler.c \\\n    -o \"build/actor-ledger-gate/stop-wake-race-$tool\"\n  \"build/actor-ledger-gate/stop-wake-race-$tool\"\ndone\n"
+    - name: Native scheduler bridge Clang ASan and UBSan
+      shell: bash
+      env:
+        ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+        UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+      run: "set -euo pipefail\nclang -std=c11 -O1 -g -Wall -Wextra -Wpedantic -Werror \\\n  -pthread -fsanitize=address,undefined -fno-omit-frame-pointer \\\n  -Isrc/main/cpp -c src/main/cpp/oreslang/runtime/NativeActorScheduler.c \\\n  -o build/actor-ledger-gate/scheduler-sanitized.o\nclang++ -std=c++17 -O1 -g -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n  -pthread -fsanitize=address,undefined -fno-omit-frame-pointer \\\n  -Isrc/main/cpp tests/native_actor_ledger_scheduler_bridge_test.cpp \\\n  build/actor-ledger-gate/scheduler-sanitized.o \\\n  -o build/actor-ledger-gate/bridge-sanitized\nbuild/actor-ledger-gate/bridge-sanitized\nclang -std=c11 -O1 -g -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n  -pthread -fsanitize=address,undefined -fno-omit-frame-pointer \\\n  -Isrc/main/cpp \\\n  tests/native_actor_retained_data_stop_test.c \\\n  build/actor-ledger-gate/scheduler-sanitized.o \\\n  -o build/actor-ledger-gate/retained-stop-sanitized\nbuild/actor-ledger-gate/retained-stop-sanitized\nclang -std=c11 -O1 -g -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n  -pthread -fsanitize=address,undefined -fno-omit-frame-pointer \\\n  -Isrc/main/cpp \\\n  tests/native_actor_retained_data_ordering_test.c \\\n  build/actor-ledger-gate/scheduler-sanitized.o \\\n  -o build/actor-ledger-gate/retained-order-sanitized\nbuild/actor-ledger-gate/retained-order-sanitized\nclang -std=c11 -O1 -g -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n  -DORES_NATIVE_CLEANUP_SUCCESS_ONLY=1 \\\n  -pthread -fsanitize=address,undefined -fno-omit-frame-pointer \\\n  -Isrc/main/cpp \\\n  tests/native_actor_retained_cleanup_autoadmit_test.c \\\n  build/actor-ledger-gate/scheduler-sanitized.o \\\n  -o build/actor-ledger-gate/prepaid-cleanup-sanitized\nbuild/actor-ledger-gate/prepaid-cleanup-sanitized\nclang -std=c11 -O1 -g -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n  -pthread -fsanitize=address,undefined -fno-omit-frame-pointer \\\n  -Isrc/main/cpp \\\n  tests/native_actor_retained_cleanup_unused_reservation_test.c \\\n  build/actor-ledger-gate/scheduler-sanitized.o \\\n  -o build/actor-ledger-gate/unused-cleanup-sanitized\nbuild/actor-ledger-gate/unused-cleanup-sanitized\nclang -std=c11 -O1 -g -UNDEBUG -Wall -Wextra -Wpedantic -Werror \\\n  -pthread -fsanitize=address,undefined -fno-omit-frame-pointer \\\n  -Isrc/main/cpp \\\n  tests/native_actor_retained_stop_wake_race_test.c \\\n  build/actor-ledger-gate/scheduler-sanitized.o \\\n  -o build/actor-ledger-gate/stop-wake-race-sanitized\nbuild/actor-ledger-gate/stop-wake-race-sanitized\n"
+  compiled-ores-guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+    - name: Checkout original private repository at immutable PR head
+      uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+        persist-credentials: false
+        repository: atto-lang/atto-source.llvm
+    - name: Verify pinned source tree
+      run: 'test "$(git -C . rev-parse HEAD)" = ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+
+        test "$(git -C . rev-parse ''HEAD^{tree}'')" = ea1991ff015cc152799f199df55897c85d0f76cb
+
+        '
+    - name: Verify source identity and compiled guest gate blobs
+      shell: bash
+      run: "set -euo pipefail\necho \"EXACT_GUEST_HEAD=$(git rev-parse HEAD)\"\necho \"EXACT_GUEST_TREE=$(git rev-parse 'HEAD^{tree}')\"\ntest -z \"$(git status --porcelain --untracked-files=all)\"\nif [[ \"${{ 'pull_request' }}\" == \"pull_request\" ]]; then\n  test \"$(git rev-parse HEAD)\" = \"${{ 'ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1' }}\"\nfi\nfor path in \\\n    tests/fixtures/native-retained-guest-steps.atto \\\n    tests/rust-harness/src/retained_guest.rs \\\n    tests/native_actor_compiled_guest_ledger_bridge_test.c \\\n    tests/fixtures/source-actor-suspend-method-reject.ores \\\n    src/main/cpp/oreslang/runtime/NativeActorScheduler.c \\\n    src/main/cpp/oreslang/runtime/NativeActorScheduler.h \\\n    src/main/cpp/oreslang/runtime/ActorOwnedI64Heap.c \\\n    src/main/cpp/oreslang/runtime/ActorOwnedI64Heap.h \\\n    CMakeLists.txt \\\n    src/main/cpp/oreslang/main.cpp \\\n    src/main/cpp/oreslang/frontend/Parser.cpp \\\n    src/main/cpp/oreslang/frontend/ModuleLoader.cpp \\\n    src/main/cpp/oreslang/frontend/MethodResolver.cpp \\\n    src/main/cpp/oreslang/types/NativeScalarTypes.cpp \\\n    src/main/cpp/oreslang/types/OwnershipChecker.cpp \\\n    src/main/cpp/oreslang/backend/LlvmCodegen.cpp \\\n    src/main/cpp/oreslang/backend/ScalarLoopLowering.cpp; do\n  test \"$(git hash-object \"$path\")\" = \"$(git rev-parse \"HEAD:$path\")\"\ndone\n"
+    - name: Build real Oreslang LLVM compiler against installed LLVM
+      shell: bash
+      run: "set -euo pipefail\nllvm_cmake=\"$(find /usr/lib/llvm-* -path '*/lib/cmake/llvm/LLVMConfig.cmake' \\\n  -print 2>/dev/null | sort -V | tail -n 1)\"\nif [[ -z \"$llvm_cmake\" ]]; then\n  sudo apt-get update\n  sudo apt-get install -y llvm-dev\n  llvm_cmake=\"$(find /usr/lib/llvm-* -path '*/lib/cmake/llvm/LLVMConfig.cmake' \\\n    -print 2>/dev/null | sort -V | tail -n 1)\"\nfi\ntest -f \"$llvm_cmake\"\ncmake -S . -B build/actor-ledger-guest -G Ninja \\\n  -DBUILD_TESTING=OFF -DLLVM_DIR=\"$(dirname \"$llvm_cmake\")\"\ncmake --build build/actor-ledger-guest --target oreslang-llvmc -j 2\n"
+    - name: Compile and execute actual guest segments under native retained DATA/WAKE
+      shell: bash
+      run: "set -euo pipefail\ncargo build --manifest-path tests/rust-harness/Cargo.toml --locked --release \\\n  --target-dir build/actor-ledger-rust\nrustc --edition=2021 -D warnings scripts/audit_no_gc_ir.rs -o build/actor-ledger-no-gc\nbuild/actor-ledger-rust/release/oreslang-llvm-test-harness retained-guest \\\n  \"$PWD/build/actor-ledger-guest/oreslang-llvmc\" clang \"$PWD\" \\\n  \"$PWD/build/actor-ledger-no-gc\" release\nbuild/actor-ledger-rust/release/oreslang-llvm-test-harness retained-guest \\\n  \"$PWD/build/actor-ledger-guest/oreslang-llvmc\" clang \"$PWD\" \\\n  \"$PWD/build/actor-ledger-no-gc\" sanitize\n"

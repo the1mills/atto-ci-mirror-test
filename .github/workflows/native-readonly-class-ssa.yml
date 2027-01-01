@@ -1,0 +1,43 @@
+name: 'atto-source.llvm: native-readonly-class-ssa.yml'
+'on':
+- push
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+        persist-credentials: false
+        repository: atto-lang/atto-source.llvm
+    - name: Verify pinned source tree
+      run: 'test "$(git -C . rev-parse HEAD)" = ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+
+        test "$(git -C . rev-parse ''HEAD^{tree}'')" = ea1991ff015cc152799f199df55897c85d0f76cb
+
+        '
+    - name: Verify source and compile
+      env:
+        HEAD_SHA: ${{ 'ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1' || 'ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1' }}
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+
+        test "$(git write-tree)" = "$(git rev-parse HEAD^{tree})"
+
+        test -z "$(git status --porcelain --untracked-files=all)"
+
+        git rev-parse HEAD HEAD^{tree}
+
+        rustup toolchain install 1.85.1 --profile minimal
+
+        cargo +1.85.1 test --offline --bin atto-llvm
+
+        cargo +1.85.1 build --offline --release --bin atto-llvm
+
+        '
+    - name: Compile actual Atto guests and inspect native pointer storage
+      run: "set -euo pipefail\nwork=\"$(mktemp -d)\"\ntrap 'rm -rf \"$work\"' EXIT\ncat > \"$work/positive.atto\" <<'EOF'\n// atto-ownership: borrow-default-v1\ndefine class Parcel as pub let int padding = 99; pub let int value = 21; end\nfnc get(Parcel p): int { return p.value; }\nfnc forward(Parcel p): int { return get(p); }\npub fnc main(): int { let p = new Parcel(); return forward(p) + get(p); }\nEOF\ntarget/release/atto-llvm \"$work/positive.atto\" -o \"$work/positive.ll\" --emit-llvm\ngrep -F 'define internal i64 @atto_ro_f0(ptr %arg0)' \"$work/positive.ll\"\ngrep -F 'getelementptr i8, ptr %arg0, i64 8' \"$work/positive.ll\"\ntest \"$(grep -c 'alloca ' \"$work/positive.ll\")\" = 1\nif grep -E 'alloca ptr|store ptr|load ptr|noalias' \"$work/positive.ll\"; then exit 1; fi\nfor opt in 0 2; do\n  clang -x ir -O\"$opt\" \"$work/positive.ll\" -o \"$work/guest\"\n  status=0\n  timeout 10s \"$work/guest\" || status=$?\n  test \"$status\" = 42\n  echo \"native O$opt exit=$status\"\ndone\nsed 's/int value = 21/int value = 9223372036854775807/' \"$work/positive.atto\" > \"$work/overflow.atto\"\ntarget/release/atto-llvm \"$work/overflow.atto\" -o \"$work/overflow.ll\" --emit-llvm\nclang -x ir -O2 \"$work/overflow.ll\" -o \"$work/overflow\"\nstatus=0\n(ulimit -c 0; \"$work/overflow\") || status=$?\ntest \"$status\" = 132\nsed 's/return get(p);/return forward(p);/' \"$work/positive.atto\" > \"$work/cycle.atto\"\nif target/release/atto-llvm \"$work/cycle.atto\" -o \"$work/cycle.ll\" --emit-llvm; then exit 1; fi\ntest ! -e \"$work/cycle.ll\"\nsha256sum \"$work/\"*.ll\n"

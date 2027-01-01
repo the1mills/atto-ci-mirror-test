@@ -1,0 +1,82 @@
+name: 'atto-source.llvm: atto-actor-tenant-native-guest.yml'
+'on':
+- push
+permissions:
+  contents: read
+jobs:
+  compiler-backed-actor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - name: Checkout immutable compiler/fixture PR HEAD
+      uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+        persist-credentials: false
+        submodules: false
+        repository: atto-lang/atto-source.llvm
+    - name: Verify pinned source tree
+      run: 'test "$(git -C . rev-parse HEAD)" = ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+
+        test "$(git -C . rev-parse ''HEAD^{tree}'')" = ea1991ff015cc152799f199df55897c85d0f76cb
+
+        '
+    - name: Verify exact source HEAD, Git tree and immutable fixture blobs
+      shell: bash
+      env:
+        EXPECTED_HEAD: ${{ 'ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1' || 'ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1' }}
+      run: "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = \"$EXPECTED_HEAD\"\ntest -z \"$(git status --porcelain --untracked-files=all)\"\ngit rev-parse 'HEAD^{tree}' > \"$RUNNER_TEMP/atto-source-tree.txt\"\nfor path in tests/atto_actor_tenant_e2e.py tests/fixtures/atto-actor-*.atto scripts/audit_no_gc_ir.rs; do\n  test \"$(git hash-object \"$path\")\" = \"$(git rev-parse \"HEAD:$path\")\"\n  git hash-object \"$path\"\ndone\nprintf 'head=%s tree=%s\\n' \"$EXPECTED_HEAD\" \"$(cat \"$RUNNER_TEMP/atto-source-tree.txt\")\"\n"
+    - name: Install pinned LLVM 19 and Clang 19
+      shell: bash
+      run: 'set -euo pipefail
+
+        sudo apt-get update
+
+        sudo apt-get install -y --no-install-recommends clang-19 llvm-19-dev cmake ninja-build python3
+
+        '
+    - name: Build real source frontend and strict no-GC auditor
+      shell: bash
+      run: 'set -euo pipefail
+
+        cmake -S . -B "$RUNNER_TEMP/atto-actor-compiler" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DLLVM_DIR=/usr/lib/llvm-19/lib/cmake/llvm
+
+        cmake --build "$RUNNER_TEMP/atto-actor-compiler" --target oreslang-llvmc --parallel 2
+
+        rustc --edition=2021 -D warnings scripts/audit_no_gc_ir.rs -o "$RUNNER_TEMP/atto-actor-compiler/oreslang-no-gc-ir-audit"
+
+        rustc --edition=2021 -D warnings --test scripts/audit_no_gc_ir.rs -o "$RUNNER_TEMP/atto-actor-compiler/no-gc-ir-audit-tests"
+
+        "$RUNNER_TEMP/atto-actor-compiler/no-gc-ir-audit-tests" --test-threads=1
+
+        sha256sum "$RUNNER_TEMP/atto-actor-compiler/oreslang-llvmc" "$RUNNER_TEMP/atto-actor-compiler/oreslang-no-gc-ir-audit"
+
+        '
+    - name: Execute compiled AttoLang actor guests with real native heaps
+      shell: bash
+      run: "set -euo pipefail\npython3 -I tests/atto_actor_tenant_e2e.py \\\n  --compiler \"$RUNNER_TEMP/atto-actor-compiler/oreslang-llvmc\" \\\n  --clang /usr/bin/clang-19 \\\n  --auditor \"$RUNNER_TEMP/atto-actor-compiler/oreslang-no-gc-ir-audit\" \\\n  --root . | tee \"$RUNNER_TEMP/atto-actor-native.log\"\ngrep -F 'ATTO_ACTOR_ISOLATION_MATRIX_PASS|positive=2|negative=2|profile=native|' \\\n  \"$RUNNER_TEMP/atto-actor-native.log\"\n"
+    - name: Execute compiled actor guests under ASan and UBSan
+      shell: bash
+      env:
+        ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+        UBSAN_OPTIONS: halt_on_error=1
+      run: "set -euo pipefail\npython3 -I tests/atto_actor_tenant_e2e.py \\\n  --compiler \"$RUNNER_TEMP/atto-actor-compiler/oreslang-llvmc\" \\\n  --clang /usr/bin/clang-19 \\\n  --auditor \"$RUNNER_TEMP/atto-actor-compiler/oreslang-no-gc-ir-audit\" \\\n  --root . --sanitize | tee \"$RUNNER_TEMP/atto-actor-sanitized.log\"\ngrep -F 'ATTO_ACTOR_ISOLATION_MATRIX_PASS|positive=2|negative=2|profile=asan_ubsan|' \\\n  \"$RUNNER_TEMP/atto-actor-sanitized.log\"\n"
+    - name: Bind executed receipts to exact head and preserve negative scope
+      shell: bash
+      env:
+        EXPECTED_HEAD: ${{ 'ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1' || 'ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1' }}
+      run: "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = \"$EXPECTED_HEAD\"\ntest -z \"$(git status --porcelain --untracked-files=no)\"\nfor path in tests/atto_actor_tenant_e2e.py tests/fixtures/atto-actor-*.atto; do\n  test \"$(git hash-object \"$path\")\" = \"$(git rev-parse \"HEAD:$path\")\"\ndone\nfor profile in native sanitized; do\n  grep -Fc 'ATTO_NATIVE_ACTOR_GUEST_PASS|' \"$RUNNER_TEMP/atto-actor-$profile.log\" | grep -Fx '2'\n  grep -Fc 'ATTO_ACTOR_REJECT|' \"$RUNNER_TEMP/atto-actor-$profile.log\" | grep -Fx '2'\ndone\n{\n  echo \"evidence_class=compiled-atto-native-actor\"\n  echo \"tenant_sandbox=NOT_VERIFIED\"\n  echo \"wasm_guest=NOT_EXECUTED\"\n  echo \"java_net_forge=NOT_EXECUTED\"\n  echo \"head_sha=$EXPECTED_HEAD\"\n  echo \"head_tree_sha=$(git rev-parse 'HEAD^{tree}')\"\n  echo \"run_id=$GITHUB_RUN_ID\"\n  echo \"run_attempt=$GITHUB_RUN_ATTEMPT\"\n  echo \"compiler_sha256=$(sha256sum \"$RUNNER_TEMP/atto-actor-compiler/oreslang-llvmc\" | cut -d ' ' -f1)\"\n  echo \"native_log_sha256=$(sha256sum \"$RUNNER_TEMP/atto-actor-native.log\" | cut -d ' ' -f1)\"\n  echo \"sanitized_log_sha256=$(sha256sum \"$RUNNER_TEMP/atto-actor-sanitized.log\" | cut -d ' ' -f1)\"\n} > \"$RUNNER_TEMP/atto-actor-evidence.txt\"\n"
+    - name: Upload actual native guest and diagnostics evidence
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: attolang-native-actor-isolation-${{ github.run_id }}-${{ github.run_attempt }}
+        path: '${{ runner.temp }}/atto-actor-evidence.txt
+
+          ${{ runner.temp }}/atto-actor-native.log
+
+          ${{ runner.temp }}/atto-actor-sanitized.log
+
+          '
+        if-no-files-found: warn
+        retention-days: 7

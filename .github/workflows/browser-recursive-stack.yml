@@ -1,0 +1,54 @@
+name: 'atto-source.llvm: browser-recursive-stack.yml'
+'on':
+- push
+permissions:
+  contents: read
+jobs:
+  recursive-guest:
+    if: '''pull_request'' != ''pull_request'' || ''atto-lang/atto-source.llvm'' == ''atto-lang/atto-source.llvm'''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+        persist-credentials: false
+        repository: atto-lang/atto-source.llvm
+    - name: Verify pinned source tree
+      run: 'test "$(git -C . rev-parse HEAD)" = ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1
+
+        test "$(git -C . rev-parse ''HEAD^{tree}'')" = ea1991ff015cc152799f199df55897c85d0f76cb
+
+        '
+    - name: Verify immutable source
+      env:
+        EXPECTED_HEAD: ${{ 'ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1' || 'ed5faa95f0d738dfb5f8b4155c68721cb6fd3ca1' }}
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        test -z "$(git status --porcelain --untracked-files=all)"
+
+        git rev-parse HEAD^{tree}
+
+        '
+    - name: Build real browser frontend host CLI and run regression suite
+      working-directory: frontend
+      run: 'set -euo pipefail
+
+        cargo test --locked --lib --tests
+
+        cargo build --locked --release --bin attoc --target-dir "$RUNNER_TEMP/recursive-browser-compiler"
+
+        sha256sum "$RUNNER_TEMP/recursive-browser-compiler/release/attoc"
+
+        '
+    - name: Execute emitted guests
+      working-directory: frontend
+      run: 'set -euo pipefail
+
+        node --version
+
+        ATTOC="$RUNNER_TEMP/recursive-browser-compiler/release/attoc" node tests/recursive_stack_guest.mjs
+
+        '
