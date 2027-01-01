@@ -10,16 +10,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-        - {side: new, part: 1}
-        - {side: base, part: 1}
-        - {side: base, part: 5}
-        - {side: new, part: nominal}
-        - {side: base, part: nominal}
-        - {side: base, part: root}
-        - {side: new, part: root}
+        side: [new, base]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, nominal, root, node]
     env:
-      SHA: ${{ matrix.side == 'new' && 'f089216c5821e4fe9d08b939fbe3ac00ad94167b' || '5129e45896a7f960e57dba126d6dba64d4e4bc49' }}
+      SHA: ${{ matrix.side == 'new' && '8f7a322c9f2ccb437d522f1af6579b343ef0ebab' || 'd38c358ab55bc63f8c19481b21a13662df5289d3' }}
       PART: ${{ matrix.part }}
     steps:
       - run: |
@@ -32,6 +26,7 @@ jobs:
           L=$RUNNER_TEMP/log; rc=0; : > $L
           case $PART in
           nominal)
+            for m in frontend/nominal_shared nominal-compiler; do cargo test --locked --manifest-path $m/Cargo.toml -- --list 2>/dev/null | grep ': test$' | sed "s#^#OBS LIST $m #"; done
             python3 frontend/nominal_shared/tools/check_upstream_delta.py 2>&1 | sed 's/^/OBS /'
             python3 tests/test_nominal_upstream_delta.py >>$L 2>&1 || { rc=1; echo "OBS delta test FAILED"; }
             cargo test --locked --no-fail-fast --manifest-path frontend/nominal_shared/Cargo.toml >>$L 2>&1 || rc=1
