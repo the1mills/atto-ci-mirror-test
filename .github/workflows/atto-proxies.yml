@@ -1,4 +1,4 @@
-name: carrier atto proxy speed 8f0c997
+name: carrier atto proxy profile ebc4296
 on: push
 permissions:
   contents: read
@@ -13,13 +13,9 @@ defaults:
   run:
     shell: bash
 jobs:
-  compare:
-    strategy:
-      fail-fast: false
-      matrix:
-        table: [scaling, reverse, pingora, forward]
+  profile:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - name: Fetch sources at their pinned commits
         run: |
@@ -39,24 +35,28 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq nginx-light cmake
           cd conformance/tools/proxy-lab && cargo build --release --locked && cargo build --release --locked --manifest-path reference-pingora/Cargo.toml
           nginx -v; java -version; lscpu | grep -E 'Model name|^CPU\(s\)'
-      - name: Compare under load
+      - name: Profile one worker thread
         # Uses the builds of an earlier run of this carrier, from the commits named above.
         run: |
-          cd /w/conformance/tools/proxy-lab
-          export WARM=2 SECS=3 ROUNDS=3
-          run() { ./compare.sh | tee -a "$GITHUB_STEP_SUMMARY" || touch /w/failed; }
-          title() { printf '\n### %s\n\n' "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
-          row() { printf '%s\t127.0.0.1:%s\t%s\t%s\n' "$1" "$2" "$3" "${4:-2}"; }
-          nginx() { row "nginx-$1" 18180 "./nginx.sh $1"; }
-          real() { row "real-pingora-$1" 18180 "env THREADS=$1 reference-pingora/target/release/reference-pingora"; }
-          # The JVM backends choose their own number of threads and need a long warm-up.
-          atto() { for b in llvm cranelift net; do row "atto-$b-4" "$2" "/w/out/$b/$1 4"; done; for b in java graal; do row "atto-$b" "$2" "/w/out/$b/$1" 30; done; }
-          set -o pipefail
-          case "${{ matrix.table }}" in
-            scaling) title 'Reverse proxy by number of worker threads or carriers'
-              { for n in 1 2 4; do nginx $n; real $n; for b in llvm cranelift net; do row "atto-$b-$n" 18180 "/w/out/$b/reverse $n"; done; done; } | run ;;
-            reverse) title 'Reverse proxy'; { nginx 4; real 4; atto reverse 18180; } | run ;;
-            pingora) title 'Pingora clone'; { real 4; atto pingora 18185; } | run ;;
-            forward) title 'Forward proxy'; atto forward 18190 | TARGET=http://127.0.0.1:18181 run ;;
-          esac
-          test ! -e /w/failed
+          sudo apt-get install -y -qq strace "linux-tools-$(uname -r)" linux-tools-common
+          sudo sysctl -qw kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
+          cd /w/conformance/tools/proxy-lab; lab=target/release/proxy-lab
+          one() {
+            local name="$1"; shift
+            "$@" >/dev/null 2>&1 & local pid=$!
+            sleep 2
+            "$lab" load --with-origin --proxy 127.0.0.1:18180 --target /a/bytes/1024 --size 1024 --clients 64 --warm 2 --secs 24 >"/w/$name.load" 2>&1 & local load=$!
+            sleep 5
+            perf record -q -e cpu-clock -F 997 -g --call-graph dwarf,16384 -p "$pid" -o "/w/$name.dwarf" -- sleep 3 || true
+            perf record -q -e cpu-clock -F 4999 -p "$pid" -o "/w/$name.perf" -- sleep 6 || true
+            sudo timeout -s INT 4 strace -f -c -p "$pid" -o "/w/$name.strace" || true
+            wait "$load" || true
+            kill "$pid"; sleep 1; kill -9 "$pid" 2>/dev/null || true
+            echo "######## $name"; cat "/w/$name.load"
+            echo "== by library"; perf report -i "/w/$name.perf" --stdio --no-children -s dso 2>/dev/null | grep -v '^#' | grep . | head -12
+            echo "== by function"; perf report -i "/w/$name.perf" --stdio --no-children -s dso,symbol 2>/dev/null | grep -v '^#' | grep . | head -70
+            echo "== with callees"; perf report -i "/w/$name.dwarf" --stdio --children -g none -s symbol 2>/dev/null | grep -v '^#' | grep . | head -90
+            echo "== system calls in 4 s under strace"; head -24 "/w/$name.strace"
+          }
+          one pingora env THREADS=1 reference-pingora/target/release/reference-pingora
+          one llvm /w/out/llvm/reverse.bin 0 256 1 --allow-net-listen=127.0.0.1:18180 --allow-net-connect=127.0.0.1:18181 --allow-net-connect=127.0.0.1:18182
