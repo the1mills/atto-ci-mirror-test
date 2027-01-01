@@ -1,7 +1,7 @@
-name: atto-source.rs 56e60aa deferred let and val fields
+name: atto-source.rs 5e09772 deferred let and val fields
 on:
   push:
-    branches: ['ci/atto-rs-56e60aa']
+    branches: ['ci/atto-rs-5e09772']
 permissions:
   contents: read
 jobs:
@@ -22,12 +22,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: atto-lang/atto-source.rs
-          ref: ${{ matrix.side == 'main' && 'abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7' || '56e60aae30b845a1bdae48ca2b275045e675808c' }}
+          ref: ${{ matrix.side == 'main' && 'abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7' || '5e0977220c1021484cfa925dd06eac09b4db12d7' }}
           persist-credentials: false
       - name: Confirm commit
         run: |
           git rev-parse HEAD HEAD^{tree}
-          test "$(git rev-parse HEAD)" = "${{ matrix.side == 'main' && 'abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7' || '56e60aae30b845a1bdae48ca2b275045e675808c' }}"
+          test "$(git rev-parse HEAD)" = "${{ matrix.side == 'main' && 'abcc5b2f6314fa01ffaf762c8c7bb92c8ba276d7' || '5e0977220c1021484cfa925dd06eac09b4db12d7' }}"
       - run: rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown && rustup default 1.85.1
       - name: Test this shard
         run: |
@@ -43,9 +43,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: atto-lang/atto-source.rs
-          ref: 56e60aae30b845a1bdae48ca2b275045e675808c
+          ref: 5e0977220c1021484cfa925dd06eac09b4db12d7
           persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = 56e60aae30b845a1bdae48ca2b275045e675808c && test "$(git rev-parse 'HEAD^{tree}')" = 2a90a4748c652fce07071547f0838234fb6af171
+      - run: test "$(git rev-parse HEAD)" = 5e0977220c1021484cfa925dd06eac09b4db12d7 && test "$(git rev-parse 'HEAD^{tree}')" = 0ccbf0b1d1c144454fb148a882f9a62c58d83844
       - run: rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown --component clippy && rustup default 1.85.1
       - run: cargo build --locked --bin attoc
       - name: Constructor programs in Wasm and JavaScript
