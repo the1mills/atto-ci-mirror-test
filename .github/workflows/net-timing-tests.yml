@@ -1,0 +1,38 @@
+# Runs public atto-lang/atto-source.net (PR #1488) at a pinned commit.
+name: net timing tests 90592ae
+on: { push: { branches: ['ci/net-timing-tests-*'] } }
+permissions: { contents: read }
+jobs:
+  checks:
+    strategy: { fail-fast: false, matrix: { part: [programs, durable], os: [ubuntu-24.04, ubuntu-24.04-arm] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { repository: atto-lang/atto-source.net, ref: 90592ae71e15f6031754b9e9f674ea3867f4c8c5, persist-credentials: false }
+      - run: test "$(git rev-parse HEAD)" = 90592ae71e15f6031754b9e9f674ea3867f4c8c5
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with: { global-json-file: global.json }
+      - name: Shared actor programs, and limit.atto ten more times
+        if: matrix.part == 'programs'
+        run: |
+          set -euo pipefail
+          dotnet build compiler/Ores.Net.Compiler -c Release -v q --nologo -o "$RUNNER_TEMP/compiler"
+          dotnet build runtime/Ores.Net.Runtime.Http -c Release -v q --nologo -o "$RUNNER_TEMP/runtime"
+          ci/test-shared-programs.sh "$RUNNER_TEMP/compiler" "$RUNNER_TEMP/runtime" actor-pools-v1 tasks-v1 actor-tasks-v1 task-scope-v1 cleanup-v1 threads-v1 return-owner-v1 enum-actors-v1 enums-v1
+          for i in 1 2 3 4 5 6 7 8 9 10; do ci/test-shared-programs.sh "$RUNNER_TEMP/compiler" "$RUNNER_TEMP/runtime" actor-tasks-v1/limit; done
+      - name: Durable keyed actors on the CLR, 20 times
+        if: matrix.part == 'durable'
+        run: |
+          set -euo pipefail
+          dotnet build verification/Ores.Net.DurableKeyedActors -c Release -v q --nologo -o "$RUNNER_TEMP/keyed"
+          for i in $(seq 20); do "$RUNNER_TEMP/keyed/Ores.Net.DurableKeyedActors" 0; done
+      - name: Durable keyed actors as a native binary, with 100 kills
+        if: matrix.part == 'durable' && matrix.os == 'ubuntu-24.04'
+        run: |
+          set -euo pipefail
+          dotnet publish verification/Ores.Net.DurableKeyedActors -c Release -r linux-x64 -p:PublishAot=true -p:SelfContained=true -o "$RUNNER_TEMP/checks"
+          "$RUNNER_TEMP/checks/Ores.Net.DurableKeyedActors" 100
+      - name: Saved general actors, with 100 kills
+        if: matrix.part == 'durable' && matrix.os == 'ubuntu-24.04'
+        run: bash ci/test-durable-general-actors.sh 100 native
