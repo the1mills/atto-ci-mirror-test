@@ -1,0 +1,50 @@
+name: carrier atto JVM profile 76561f7
+on: push
+permissions:
+  contents: read
+  actions: read
+env:
+  LAB_SHA: 5e3a49c55595275e229364cab7f113bb0c35f3ee
+  REVERSE: 1ba34af1762738eab59729595ecd9cb469b141f4
+defaults: { run: { shell: bash } }
+jobs:
+  profile:
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [java, graal]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - run: |
+          get() { git init -q "$2"; git -C "$2" fetch -q --depth 1 "https://github.com/$1.git" "$3"; git -C "$2" checkout -q --detach FETCH_HEAD; test "$(git -C "$2" rev-parse HEAD)" = "$3"; }
+          sudo mkdir -p /w && sudo chown "$USER" /w && cd /w
+          get atto-lang/atto-platform-conformance conformance "$LAB_SHA"
+          get atto-poc/atto-reverse-proxy-demo.atto guests/reverse "$REVERSE"
+      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+        with: { java-version: '25', distribution: graalvm }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: { path: /w/in, name: 'proxy-${{ matrix.backend }}', run-id: '53211102768', github-token: '${{ github.token }}' }
+      - name: Profile
+        run: |
+          set +e +o pipefail
+          cd /w && tar xf in/out.tar; sudo apt-get update -qq; sudo apt-get install -y -qq strace "linux-tools-$(uname -r)" linux-tools-common >/dev/null
+          sudo sysctl -qw kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0; lscpu | grep 'Model name'
+          cd conformance/tools/proxy-lab && cargo build --release --locked 2>&1 | tail -1; lab=target/release/proxy-lab
+          export JAVA_TOOL_OPTIONS='-XX:+PreserveFramePointer -XX:+UnlockDiagnosticVMOptions -XX:+DebugNonSafepoints'
+          /w/out/${{ matrix.backend }}/reverse >/w/log 2>&1 & pid=$!
+          sleep 4
+          $lab load --with-origin --proxy 127.0.0.1:18180 --target /a/bytes/1024 --size 1024 --clients 64 --warm 40 --secs 40 >/w/load 2>&1 & load=$!
+          sleep 44
+          perf record -q -e cpu-clock -F 1999 -g -p $pid -o /w/p -- sleep 8
+          jcmd $pid Compiler.perfmap; ls -la /tmp/perf-*.map
+          jcmd $pid JFR.start name=a settings=profile duration=10s filename=/w/a.jfr; sleep 13
+          sudo timeout -s INT 4 strace -f -c -p $pid -o /w/strace
+          wait $load; cat /w/load
+          echo "== threads"; perf report -i /w/p --stdio --no-children -g none -s comm 2>/dev/null | grep -v '^#' | grep . | head -25
+          echo "== by library"; perf report -i /w/p --stdio --no-children -g none -s dso 2>/dev/null | grep -v '^#' | grep . | head -12
+          echo "== by function"; perf report -i /w/p --stdio --no-children -g none -s symbol 2>/dev/null | grep -v '^#' | grep . | cut -c1-170 | head -90
+          echo "== with callees"; perf report -i /w/p --stdio --children -g none -s symbol 2>/dev/null | grep -v '^#' | grep . | cut -c1-170 | head -170
+          echo "== system calls"; head -24 /w/strace
+          for v in allocation-by-class allocation-by-site contention-by-site contention-by-class thread-park gc-pauses hot-methods; do echo "== jfr $v"; jfr view --width 200 --truncate end $v /w/a.jfr | head -40; done
+          kill $pid; exit 0
