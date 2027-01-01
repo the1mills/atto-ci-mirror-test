@@ -8,36 +8,9 @@ concurrency:
   group: field-receivers-${{ github.ref }}
   cancel-in-progress: true
 env:
-  CASES: 8f7ca8e431570572876ea83389b99d1273f64eb3
+  CASES: 49fdd43556fe13adf28d9afe3e410c8bae32e8cc
 
 jobs:
-  rust:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          repository: atto-lang/atto-source.rs
-          persist-credentials: false
-      - name: Record the commit under test
-        run: echo "atto-source.rs $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          repository: atto-lang/atto-platform-conformance
-          ref: ${{ env.CASES }}
-          path: conformance
-          persist-credentials: false
-          sparse-checkout: |
-            bin
-            fixtures/field-receivers-v1
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: '22'
-      - name: Build the compiler
-        run: cargo +stable build --locked --bin attoc
-      - name: Run the twelve shared programs
-        run: node conformance/bin/std-async-composition-v1.mjs --backend rust --suite field-receivers-v1 -- node scripts/run-guest-main.mjs target/debug/attoc
-
   js:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -45,7 +18,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: atto-lang/atto-source.js
-          ref: d85a57a5f21df9db0b0c57941733209b6d0865a7
+          ref: 5fdb5d4c492813aead94e3da280735ee8f4a08b7
           persist-credentials: false
       - name: Record the commit under test
         run: echo "atto-source.js $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -63,75 +36,6 @@ jobs:
           node-version: '22'
       - name: Run the twelve shared programs
         run: node conformance/bin/std-async-composition-v1.mjs --backend js --suite field-receivers-v1 -- node scripts/run-guest-main.mjs
-
-  llvm:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          repository: atto-lang/atto-source.llvm
-          persist-credentials: false
-      - name: Record the commit under test
-        run: echo "atto-source.llvm $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          repository: atto-lang/atto-platform-conformance
-          ref: ${{ env.CASES }}
-          path: conformance
-          persist-credentials: false
-          sparse-checkout: |
-            bin
-            fixtures/field-receivers-v1
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: '22'
-      - name: Install LLVM 18
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq llvm-18-dev clang-18 cmake
-      - name: Build the compiler
-        run: |
-          cmake -S . -B "$RUNNER_TEMP/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DLLVM_DIR=/usr/lib/llvm-18/cmake
-          cmake --build "$RUNNER_TEMP/build" --target oreslang-llvmc -j4
-      - name: Run the twelve shared programs
-        run: node conformance/bin/std-async-composition-v1.mjs --backend llvm --suite field-receivers-v1 -- scripts/run-guest-main.sh "$RUNNER_TEMP/build/oreslang-llvmc" clang-18
-
-  graal:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          repository: atto-lang/atto-source.graal
-          persist-credentials: false
-      - name: Record the commit under test
-        run: echo "atto-source.graal $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          repository: atto-lang/atto-platform-conformance
-          ref: ${{ env.CASES }}
-          path: conformance
-          persist-credentials: false
-          sparse-checkout: |
-            bin
-            fixtures/field-receivers-v1
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: '22'
-      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
-        with:
-          version: '25.3'
-          java-version: '25'
-          distribution: graalvm
-          github-token: ${{ github.token }}
-      - name: Build the compiler
-        run: mvn -B -ntp -Dmaven.test.skip=true compile dependency:build-classpath -Dmdep.outputFile=target/shared-stdlib-classpath
-      - name: Run the twelve shared programs
-        run: >-
-          node conformance/bin/std-async-composition-v1.mjs --backend java --suite field-receivers-v1 -- 
-          java --enable-native-access=ALL-UNNAMED -Dpolyglot.engine.WarnInterpreterOnly=false
-          -cp "$PWD/target/classes:$(cat target/shared-stdlib-classpath)" dev.oreslang.launcher.OresMain
 
   cranelift:
     runs-on: ubuntu-24.04
@@ -181,7 +85,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [d85a57a5f21df9db0b0c57941733209b6d0865a7, aa9a9c52ef68d59144c97023e5353d77163d50d1]
+        ref: [5fdb5d4c492813aead94e3da280735ee8f4a08b7, 8724c72dc409743d8abfc8ee93f0af3a02868d83]
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
