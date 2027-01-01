@@ -53,7 +53,7 @@ jobs:
         run: node tests/constructor-field-init-parity.mjs && ATTOC=target/debug/attoc node tests/constructor-alias-parity.mjs
       - name: Fixture corpus
         if: always()
-        run: ATTOC=target/debug/attoc node tests/conformance.mjs
+        run: cargo build --locked --release --target wasm32-unknown-unknown --lib && ls target/wasm32-unknown-unknown/release/*.wasm && node tests/conformance.mjs
       - name: Recorded file hashes
         if: always()
         run: |
