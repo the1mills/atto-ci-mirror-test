@@ -1,0 +1,62 @@
+name: atto-source.llvm expect 5a68fca
+on:
+  push:
+    branches: ['ci/atto-source.llvm-expect-*']
+permissions:
+  contents: read
+env:
+  SOURCE: 5a68fca1827e6dde72b5d1a91dee62cc0e435083
+  CRANELIFT: 0db069ad19f397a97c19eae753600709bd69a6df
+jobs:
+  programs:
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: ['0', '1', thread]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - &source
+        name: Get the pinned source
+        run: |
+          set -euo pipefail
+          get() { git init -q "$1"; GIT_TERMINAL_PROMPT=0 git -C "$1" -c credential.helper= fetch -q --depth=1 --no-tags "https://github.com/atto-lang/$2.git" "$3"; test "$(git -C "$1" rev-parse FETCH_HEAD)" = "$3"; git -C "$1" checkout -q FETCH_HEAD; }
+          get source atto-source.llvm "$SOURCE"
+          get cranelift atto-source.cranelift "$CRANELIFT"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsqlite3-dev
+          clang --version
+      - name: Programs
+        working-directory: source
+        env:
+          SANITIZE: ${{ matrix.sanitize }}
+        run: |
+          set -euo pipefail
+          cargo build --locked --manifest-path nominal-compiler/Cargo.toml --bin atto-llvm
+          scripts/test-native-programs.sh nominal-compiler/target/debug/atto-llvm "$RUNNER_TEMP/programs" expect-v1 contracts-v1 tasks-v1 actor-pools-v1 actor-tasks-v1 enum-actors-v1 task-scope-v1
+  exceptions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - *source
+      - name: Throw, raise and panic programs, and the time example
+        working-directory: source
+        run: |
+          set -euo pipefail
+          cargo build --locked --manifest-path nominal-compiler/Cargo.toml --bin atto-llvm
+          c="$PWD/nominal-compiler/target/debug/atto-llvm"
+          JOBS=4 bash ../cranelift/tests/native_exception_control.sh llvm "$c" "$PWD/scripts/build-native-source-cli.sh" "$RUNNER_TEMP/ec"
+          sh scripts/compile-nominal-aot.sh "$c" examples/atto-time-contract.atto "$RUNNER_TEMP/time"
+          "$RUNNER_TEMP/time" | tee "$RUNNER_TEMP/time.out"
+          test "$(grep -c '^TIME-PASS' "$RUNNER_TEMP/time.out")" = 52
+  suite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - *source
+      - name: Nominal compiler tests
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 frontend/nominal_shared/tools/check_upstream_delta.py
+          cargo test --locked --no-fail-fast --manifest-path nominal-compiler/Cargo.toml
