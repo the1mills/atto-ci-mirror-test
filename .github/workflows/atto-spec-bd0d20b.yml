@@ -1,8 +1,8 @@
-# Runs public atto-lang/atto-spec@a204cc5c6d4eec2b7f4e3d2314a67dce591b87b6 unchanged. Not a source of truth.
-name: atto-spec a204cc5 lint, grammar and reference tests
+# Runs public atto-lang/atto-spec@bd0d20b95841e8fb1932825c0eb48e148a2cba3d unchanged. Not a source of truth.
+name: atto-spec bd0d20b lint, grammar and reference tests
 on:
   push:
-    branches: [ci/atto-spec-a204cc5]
+    branches: [ci/atto-spec-bd0d20b]
 permissions:
   contents: read
 jobs:
@@ -13,12 +13,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-spec
-          ref: a204cc5c6d4eec2b7f4e3d2314a67dce591b87b6
+          ref: bd0d20b95841e8fb1932825c0eb48e148a2cba3d
           fetch-depth: 0
           persist-credentials: false
       - name: Exact source
         run: |
-          test "$(git rev-parse HEAD)" = a204cc5c6d4eec2b7f4e3d2314a67dce591b87b6
+          test "$(git rev-parse HEAD)" = bd0d20b95841e8fb1932825c0eb48e148a2cba3d
           git rev-parse "HEAD^{tree}"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -55,15 +55,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-spec
-          ref: a204cc5c6d4eec2b7f4e3d2314a67dce591b87b6
+          ref: bd0d20b95841e8fb1932825c0eb48e148a2cba3d
           fetch-depth: 0
           persist-credentials: false
       - name: Exact source
         run: |
-          test "$(git rev-parse HEAD)" = a204cc5c6d4eec2b7f4e3d2314a67dce591b87b6
+          test "$(git rev-parse HEAD)" = bd0d20b95841e8fb1932825c0eb48e148a2cba3d
           git rev-parse "HEAD^{tree}"
       - name: Raw checkout check
         run: python3 tools/spec-lint/verify_raw_checkout.py --self-test && python3 tools/spec-lint/verify_raw_checkout.py .
       - run: node tools/check-grammar.mjs && node tools/validate-obligations.mjs
       - run: node tools/generate-grammar-coverage.mjs && git diff --exit-code grammar/spec-coverage.json
-      - run: node tools/naming-lint.mjs $(git diff --name-only 0bc21f5934b806ac01b16ac428e1f8b76d963f59...HEAD)
+      - run: node tools/naming-lint.mjs $(git diff --name-only 5de5a75142a5a6a036f3ede55d4d48489c1141a8...HEAD)
