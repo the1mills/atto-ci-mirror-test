@@ -1,0 +1,60 @@
+name: carrier atto one-process proxy upgrade 9e442bb
+on: push
+permissions:
+  contents: read
+env:
+  LAB_SHA: 9a0f1c8746f088b01069e55745525b357278a357
+  DEPLOY: c526a62418fe5d174b3a883e5290a3d2b9a66f78
+  LLVM: 9e442bb886b55ea810b882448a85bd1ca55cb80a
+  REVERSE: 08c96ad4511c6780134873b706a6d841a27cf6ef
+  FORWARD: b7eacc72d87a842f80bced939d06c255d7c11a38
+  PINGORA: ad6e3eafbbd0c0f8258b784a4337919144c34f9b
+defaults:
+  run:
+    shell: bash
+jobs:
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { backend: llvm, sha: 9e442bb886b55ea810b882448a85bd1ca55cb80a }
+          - { backend: cranelift, sha: 5aac6142b91628ee44e88f6d0db95ecc1b15c8ef }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Fetch sources at their pinned commits
+        run: |
+          get() { git init -q "$2"; git -C "$2" fetch -q --depth 1 "https://github.com/$1.git" "$3"; git -C "$2" checkout -q --detach FETCH_HEAD; test "$(git -C "$2" rev-parse HEAD)" = "$3"; }
+          sudo mkdir -p /w && sudo chown "$USER" /w && cd /w
+          get atto-lang/atto-platform-conformance conformance "$LAB_SHA"
+          get atto-poc/atto-reverse-proxy-demo.atto guests/reverse "$REVERSE"
+          get atto-poc/atto-forward-proxy-demo.atto guests/forward "$FORWARD"
+          get atto-poc/atto-pingora-clone.atto guests/pingora "$PINGORA"
+          [[ -z "${{ matrix.backend }}" ]] || get "atto-lang/atto-source.${{ matrix.backend }}" compiler "${{ matrix.sha }}"
+          [[ "${{ matrix.backend }}" != cranelift ]] || get atto-lang/atto-source.llvm llvm "$LLVM"
+      - name: Build the three proxies
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq clang
+          cd /w && LLVM_CHECKOUT=/w/llvm conformance/tools/proxy-lab/build-atto.sh "${{ matrix.backend }}" compiler guests "out/${{ matrix.backend }}"
+      - name: Build the tool and atto-deploy
+        run: |
+          cd /w && (cd conformance/tools/proxy-lab && cargo build --release --locked)
+          git init -q deploy; git -C deploy fetch -q --depth 1 https://github.com/atto-lang/atto-deploy.rs.git "$DEPLOY"; git -C deploy checkout -q --detach FETCH_HEAD
+          (cd deploy && cargo build --release --locked -p atto-deploy)
+      - name: Replace the worker under load
+        run: |
+          cd /w && LLVM_CHECKOUT=/w/llvm ATTO_DEPLOY=/w/deploy/target/release/atto-deploy \
+            conformance/tools/proxy-lab/upgrade-atto.sh "${{ matrix.backend }}" compiler guests "out/${{ matrix.backend }}"
+      - name: Upgrade a live actor in one process, also with sanitizers
+        if: matrix.backend == 'llvm'
+        run: |
+          cd /w && mkdir -p one && cp compiler/tests/fixtures/http_actor_upgrade_v1.atto one/old.atto && cd one
+          sed 's/"v1 /"v2 /g' old.atto >new.atto
+          sed 's/let int count/let int total/; s/s\.count/s.total/g' old.atto >other.atto
+          for g in old new other; do
+            ../compiler/nominal-compiler/target/release/atto-llvm --emit-nominal-llvm-v1 $g.atto -o $g.ll && clang -O2 -fPIC -x ir -c $g.ll -o $g.o
+          done
+          bash ../compiler/scripts/test-native-http-actor-upgrade.sh old.o new.o other.o plain & a=$!
+          SANITIZE=1 bash ../compiler/scripts/test-native-http-actor-upgrade.sh old.o new.o other.o sanitized & b=$!
+          wait $a && wait $b
