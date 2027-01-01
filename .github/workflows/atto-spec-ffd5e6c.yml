@@ -1,0 +1,69 @@
+# Runs public atto-lang/atto-spec@ffd5e6c93d366a8f8ef69b6c90ad6358a02e3c78 unchanged. Not a source of truth.
+name: atto-spec ffd5e6c lint, grammar and reference tests
+on:
+  push:
+    branches: [ci/atto-spec-ffd5e6c]
+permissions:
+  contents: read
+jobs:
+  spec-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-spec
+          ref: ffd5e6c93d366a8f8ef69b6c90ad6358a02e3c78
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact source
+        run: |
+          test "$(git rev-parse HEAD)" = ffd5e6c93d366a8f8ef69b6c90ad6358a02e3c78
+          git rev-parse "HEAD^{tree}"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Unit-test linter and negative mutations
+        run: cargo test --locked --offline --manifest-path tools/spec-lint/Cargo.toml
+      - name: Lint complete specification
+        run: cargo run --locked --offline --quiet --manifest-path tools/spec-lint/Cargo.toml -- .
+      - name: Run all source-free reference models (not guest execution)
+        run: node --test tests/*.test.mjs
+      - name: Verify bounded invocation terminator model (not guest execution)
+        run: node formal/unparenthesized-invocation-terminators-v1.mjs
+      - name: Prove abstract marker-free receiver resolution (not parser proof)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends z3
+          z3 -T:30 formal/marker-free-receiver-resolution-v1.smt2 > /tmp/marker-free-receiver-result
+          printf '%s\n' unsat unsat unsat unsat unsat sat sat sat > /tmp/marker-free-receiver-expected
+          diff -u /tmp/marker-free-receiver-expected /tmp/marker-free-receiver-result
+      - name: Verify bounded exactly-once call evaluation (not guest execution)
+        run: node formal/marker-free-call-evaluation-v1.mjs
+      - name: Prove abstract named-binding slot projection and failure prefix
+        run: |
+          set -euo pipefail
+          z3 -T:30 formal/marker-free-named-binding-order-v1.smt2 > /tmp/named-binding-actual
+          printf '%s\n' unsat unsat unsat unsat sat sat sat > /tmp/named-binding-expected
+          diff -u /tmp/named-binding-expected /tmp/named-binding-actual
+  grammar-and-naming:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-spec
+          ref: ffd5e6c93d366a8f8ef69b6c90ad6358a02e3c78
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact source
+        run: |
+          test "$(git rev-parse HEAD)" = ffd5e6c93d366a8f8ef69b6c90ad6358a02e3c78
+          git rev-parse "HEAD^{tree}"
+      - name: Raw checkout check
+        run: python3 tools/spec-lint/verify_raw_checkout.py --self-test && python3 tools/spec-lint/verify_raw_checkout.py .
+      - run: node tools/check-grammar.mjs && node tools/validate-obligations.mjs
+      - run: node tools/generate-grammar-coverage.mjs && git diff --exit-code grammar/spec-coverage.json
+      - run: node tools/naming-lint.mjs $(git diff --name-only 05e62f8680039c3ace9efed523c818885837516a...HEAD)
