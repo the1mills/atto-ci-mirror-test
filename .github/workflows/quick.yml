@@ -1,0 +1,22 @@
+name: atto-source.llvm external mtd, quick check
+on: [push]
+permissions:
+  contents: read
+jobs:
+  quick:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: atto-lang/atto-source.llvm, ref: 4d0c0409cc106b8a33a7ac3688ca536ee5049dbe, persist-credentials: false }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq build-essential cmake ninja-build clang llvm-dev python3
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON > /dev/null
+          ninja -C build -k 0 > build.log 2>&1 || { echo BUILD_HAD_FAILURES; grep -A15 '^FAILED' build.log | head -60; }
+          test -x build/oreslang-llvmc
+      - name: The changed gate
+        run: ctest --test-dir build --output-on-failure -R 'native_use_namespace_scalar_aot_and_actor_codegen_gate' --no-tests=error
+      - name: Every test about actors, receivers and ingress
+        if: ${{ !cancelled() }}
+        run: ctest --test-dir build --output-on-failure -j3 -R 'actor|receiv|mtd|ingress|abstract|namespace|counter' --no-tests=error
