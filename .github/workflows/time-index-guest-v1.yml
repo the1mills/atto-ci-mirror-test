@@ -1,0 +1,18 @@
+name: forge-base time-index-guest-v1
+'on':
+  push:
+    branches:
+    - '**'
+permissions:
+  contents: read
+jobs:
+  guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        persist-credentials: false
+        ref: bbb26018219d7913fa30582b2267c5e64acc8181
+        repository: atto-lang/atto-source.forge
+    - run: bash tests/run-time-index-guest-v1.sh
