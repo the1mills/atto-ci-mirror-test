@@ -1,0 +1,494 @@
+name: carrier atto-source.rs ci.yml and full cargo test, PR 2563
+'on':
+- push
+permissions:
+  contents: read
+  actions: read
+jobs:
+  structs-real-compiler:
+    runs-on: ubuntu-24.04
+    steps:
+    - &id001
+      uses: actions/checkout@v4
+      with:
+        repository: atto-lang/atto-source.rs
+        ref: 39ade0a5efaacc0f7a17077f8665d1094124dd39
+        persist-credentials: false
+    - &id002
+      name: Verify pinned source tree
+      run: 'test "$(git rev-parse HEAD)" = 39ade0a5efaacc0f7a17077f8665d1094124dd39
+
+        test "$(git rev-parse ''HEAD^{tree}'')" = 811127e9af6c70b7addb74ef22ab2bce55b7a6cb
+
+        '
+    - name: Bind checkout to exact head/tree
+      env:
+        EXPECTED_HEAD: 39ade0a5efaacc0f7a17077f8665d1094124dd39
+      run: 'test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        git rev-parse HEAD
+
+        git rev-parse HEAD^{tree}
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Verify byte-identical canonical AOT copy admission source
+      shell: bash
+      run: 'set -euo pipefail
+
+        test "$(git hash-object src/copy_graph_v1.rs)" = "c167fe483abed0d38d5c8a25777e529d705ba48c"
+
+        echo "CANONICAL_COPY_GRAPH_SHA_VERIFIED=c167fe483abed0d38d5c8a25777e529d705ba48c"
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Execute endpoint pipe reference-model contract (not guest transport)
+      run: node --test tests/endpoint_pipe_oracle.mjs
+      if: ${{ !cancelled() }}
+    - name: Install pinned Rust toolchain and Wasm target
+      run: 'rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+
+        rustup component add clippy --toolchain 1.85.1
+
+        rustup default 1.85.1
+
+        rustc --version
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Test native compiler core over the fixture corpus
+      env:
+        RUST_MIN_STACK: '16777216'
+      run: cargo test --locked --verbose
+      if: ${{ !cancelled() }}
+    - name: Execute scalar ownership-arrow guest tests (including ignored Node-dependent cases)
+      run: 'cargo test --locked --test ownership_arrow_scalar
+
+        cargo test --locked --test ownership_arrow_wasm_guest -- --ignored --nocapture
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Execute opt-in closed scalar metadata Wasm and ESM guests
+      env:
+        RUST_MIN_STACK: '16777216'
+      run: 'node tests/callable_metadata_wasm_shape_v1.cjs --self-test
+
+        node tests/callable_metadata_esm_gate_v1.cjs --self-test
+
+        cargo test --locked --test callable_metadata_closed_guest_v1
+
+        cargo test --locked --test callable_metadata_closed_guest_v1 -- --ignored --nocapture
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Execute contextual specialization guests and verify captured scalar values
+      env:
+        RUST_MIN_STACK: '16777216'
+      run: cargo test --locked --lib contextual_specialization::tests::guest_capture -- --ignored
+      if: ${{ !cancelled() }}
+    - name: Strict Rust Clippy all targets
+      run: cargo clippy --locked --all-targets -- -D warnings
+      if: ${{ !cancelled() }}
+    - name: Build native attoc host
+      run: cargo build --locked --release --bin attoc
+      if: ${{ !cancelled() }}
+    - name: Compile and execute 21 imported .atto scalar Wasm guests and 8 compiler negatives
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/testing-scalar-atto-guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Run extension method guests and fail-closed checks
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/extension_methods_guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Verify pinned library sources and run Wasm library guests
+      run: 'node tests/atto_libraries.mjs target/release/attoc
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Run the shared actor shard routing module as a Wasm guest
+      run: node tests/actor_shard_route_guest.mjs target/release/attoc
+      if: ${{ !cancelled() }}
+    - name: Execute exact shared canonical typed identity fixtures
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/canonical_identity_v2.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute constructor aliases through real Wasm and ESM guests
+      env:
+        ATTOC: target/release/attoc
+      run: 'node --check tests/constructor-alias-parity.mjs
+
+        node tests/constructor-alias-parity.mjs
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Execute constant import guests and fail-closed import checks
+      env:
+        ATTOC: target/release/attoc
+      run: 'node --check tests/constant_import_guest.mjs
+
+        node tests/constant_import_guest.mjs
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Verify const-overflow admission versus checked guest traps
+      env:
+        ATTOC: target/release/attoc
+      run: node --test tests/checked-const-overflow-guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute AOT closed-world guests and reject runtime compilation fallbacks
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/aot_no_fallback_guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute real native-compiled output I/O shorthand guest in Wasm
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/io_shorthand_guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute grouping and tuple-boundary guests and reject malformed sources
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/parentheses_guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute integer membership match guests and reject invalid lists
+      env:
+        ATTOC: target/release/attoc
+      run: 'node --check tests/int_membership_guest.mjs
+
+        node tests/int_membership_guest.mjs
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Execute all named-range partition permutations in compiled Wasm guests
+      env:
+        ATTOC: target/release/attoc
+      run: 'set -euo pipefail
+
+        node --check tests/named_range_partition_oracle_guest.mjs
+
+        node tests/named_range_partition_oracle_guest.mjs | tee /tmp/named-range-guest.log
+
+        grep -Fx ''NAMED_RANGE_WASM_GUEST_PASS programs=42 comparisons=462'' /tmp/named-range-guest.log
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Execute immediate await receiver guests and fail-closed diagnostics
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/immediate_await_guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute directional scalar declaration guests
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/directional_scalar_guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute bitwise operators in native-generated Wasm guests
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/bitwise_guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute typed lambda Wasm guests and reject invalid annotations
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/typed_lambda_guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute nominal scalar newtype guests and fail-closed negative cases
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/newtype-scalar-guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute typed runtime Result newtype guests and recoverable RangeError cases
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/newtype-runtime-guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Build actual Wasm compiler
+      run: 'cargo rustc --locked --release --lib --target wasm32-unknown-unknown --crate-type cdylib -- -C link-arg=--max-memory=67108864
+
+        sha256sum target/wasm32-unknown-unknown/release/atto_compiler.wasm
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Run extension import guests through native and wasm32 linkers
+      run: node tests/extension_imports_guest.mjs target/release/attoc target/wasm32-unknown-unknown/release/atto_compiler.wasm
+      if: ${{ !cancelled() }}
+    - name: Run extension methods on imported classes
+      run: node tests/extension_package_guest.mjs target/release/attoc
+      if: ${{ !cancelled() }}
+    - name: Execute callable sequences with native and wasm32 compilers
+      env:
+        ATTOC: target/release/attoc
+        ATTO_COMPILER_WASM: target/wasm32-unknown-unknown/release/atto_compiler.wasm
+      run: 'node tests/language_version_guest.mjs
+
+        node tests/seq_expression_arguments_guest.mjs
+
+        node tests/sequence_callable_execution.mjs
+
+        node tests/return_comma_guest_execution.mjs
+
+        node tests/caret_spec_native_wasm.mjs
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Compare 21 imported testing guests across native and wasm32 compiler binaries
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/testing-scalar-browser-compiler.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute memoryless checked arithmetic with native and wasm32 compilers
+      env:
+        ATTOC: target/release/attoc
+      run: 'node --check tests/allocation_guarantees_checked_arithmetic_guest.mjs
+
+        node tests/allocation_guarantees_checked_arithmetic_guest.mjs
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Execute default-only procedural select via native and wasm32 compilers
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/select_default_guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute owned Dyn interface guest and native-vs-browser compiler parity
+      env:
+        ATTOC: target/release/attoc
+      run: 'node --check tests/dyn_owned_guest_execution.mjs
+
+        node tests/dyn_owned_guest_execution.mjs
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Compile exact bitwise preview inside browser Wasm compiler and compare native guest bytes
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/bitwise_browser_compiler.mjs
+      if: ${{ !cancelled() }}
+    - name: Verify compiled typed Result guests have native vs wasm32 browser compiler byte parity
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/newtype-typed-result-browser-parity.mjs
+      if: ${{ !cancelled() }}
+    - name: Reject adversarial mailbox histories before compiled guest tests
+      run: node --test tests/actor-trace-refinement.test.mjs
+      if: ${{ !cancelled() }}
+    - name: Verify source-free guest receipt producer adversarial tests
+      run: node --test tests/guest-evidence.test.mjs
+      if: ${{ !cancelled() }}
+    - name: Bind the exact GitHub Actions job ID and per-attempt challenge
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: 'set -euo pipefail
+
+        jobs="$(gh api --hostname github.com -X GET "/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100")"
+
+        job_id="$(printf ''%s'' "$jobs" | jq -er --arg job "$GITHUB_JOB" --argjson attempt "$GITHUB_RUN_ATTEMPT" ''[.jobs[] | select(.name == $job and .run_attempt == $attempt)] | if length == 1 then .[0].id else error("ambiguous run attempt/job") end'')"
+
+        [[ "$job_id" =~ ^[1-9][0-9]*$ ]]
+
+        echo "ATTO_GUEST_JOB_ID=$job_id" >> "$GITHUB_ENV"
+
+        echo "ATTO_GUEST_NONCE=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Conformance - wasm32 compiler, guest execution, native-vs-wasm byte parity
+      env:
+        ATTOC: target/release/attoc
+        ATTO_EVIDENCE_DIR: dist/guest-evidence
+        ATTO_EVIDENCE_EXPECTED_HEAD: 39ade0a5efaacc0f7a17077f8665d1094124dd39
+      run: node tests/conformance.mjs
+      if: ${{ !cancelled() }}
+    - name: Independently recompile and execute guest evidence witness
+      env:
+        ATTO_EVIDENCE_EXPECTED_HEAD: 39ade0a5efaacc0f7a17077f8665d1094124dd39
+      run: node tests/verify-guest-evidence.mjs dist/guest-evidence target/wasm32-unknown-unknown/release/atto_compiler.wasm
+      if: ${{ !cancelled() }}
+    - name: Shared scalar-v1 native vs wasm32 byte parity with guest execution
+      env:
+        ATTOC: target/release/attoc
+      run: node --test tests/shared-scalar-v1.test.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute default-stack arithmetic guest and native-vs-wasm binary parity
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/default_stack_binary_guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute five callable forms and class mtd guest with negative no-artifact proofs
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/callable_guest_execution.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute several independent direct lambdas as native and browser Wasm guests
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/multi_direct_lambda_guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Compile and execute physical AoS SoA AoSoA guest layouts
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/collection-layout-guest-execution.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute contextual reference construction guests and no-artifact negatives
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/contextual-new-guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute checked monomorphic Any type tests, captures and rejection oracles
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/type_casting_guest_execution.mjs
+      if: ${{ !cancelled() }}
+    - name: Compile and execute canonical copy!! scalar and flat-class Wasm guests
+      env:
+        ATTOC: target/release/attoc
+      run: 'node --test tests/copy_guest_receipt.test.mjs
+
+        node --check tests/copy_doublebang_guest.mjs
+
+        node tests/copy_doublebang_guest.mjs
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Execute defer/recover/try/raise unwind guests against spec trace oracles
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/defer_recover_guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Failed integer arithmetic is an ordinary guest error, not a panic
+      env:
+        ATTOC: target/release/attoc
+      run: node --test tests/arithmetic-errors-guest.test.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute recursive guests against the logical call-depth quota (spec 25)
+      env:
+        ATTOC: target/release/attoc
+      run: node tests/call_depth_guest.mjs
+      if: ${{ !cancelled() }}
+    - name: Target-only actor receiver Wasm ABI rejects unsupported code
+      run: node tests/target_syntax_wasm.mjs
+      if: ${{ !cancelled() }}
+    - name: Execute real Wasm state ticket terminal-boundary controls
+      run: node --test tests/state-runtime.test.mjs tests/state-turn.test.mjs
+      if: ${{ !cancelled() }}
+    - name: Real Chromium browser and worker E2E
+      run: 'export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
+
+        node tests/browser-e2e.mjs
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Install pinned Firefox and WebKit browser harness
+      run: 'npm install --no-save --no-package-lock --ignore-scripts playwright@1.65.1
+
+        npx --no-install playwright install --with-deps firefox webkit
+
+        '
+      if: ${{ !cancelled() }}
+    - name: Real Firefox and WebKit compiler + guest worker E2E
+      run: node tests/browser-cross-engine.mjs
+      if: ${{ !cancelled() }}
+    - name: Build immutable compiler artifact receipt
+      run: "mkdir -p dist\ncp target/wasm32-unknown-unknown/release/atto_compiler.wasm dist/atto_compiler.wasm\nnode --input-type=module <<'JS'\nimport fs from 'node:fs';\nimport crypto from 'node:crypto';\nimport { execFileSync } from 'node:child_process';\nconst bytes = fs.readFileSync('dist/atto_compiler.wasm');\nconst module = new WebAssembly.Module(bytes);\nconst imports = WebAssembly.Module.imports(module);\nconst exports = WebAssembly.Module.exports(module).map(x => x.name);\nconst required = ['memory','abi_version','input_ptr','input_capacity','compile','result_ptr','result_length','error_ptr','error_line_number','error_column_number'];\nif (imports.length || required.some(x => !exports.includes(x))) throw new Error('unexpected compiler ABI');\nconst git = (...args) => execFileSync('git', args, {encoding:'utf8'}).trim();\nconst receipt = {\n  schema:'atto.browser.compiler.artifact.v1',\n  source_head:git('rev-parse','HEAD'),\n  source_tree:git('rev-parse','HEAD^{tree}'),\n  target:'wasm32-unknown-unknown',\n  abi:'atto-playground-v2',\n  guest_abi:'atto.browser.guest.v2',\n  compiler_sha256:crypto.createHash('sha256').update(bytes).digest('hex'),\n  compiler_bytes:bytes.length,\n  import_count:imports.length,\n  exports\n};\nfs.writeFileSync('dist/receipt.json',JSON.stringify(receipt,null,2)+'\\n');\nconsole.log(receipt);\nJS\n"
+      if: ${{ !cancelled() }}
+    - name: Upload source-free guest execution CLAIM (NOT_CERTIFIED)
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: structs-atto-guest-evidence-39ade0a5efaacc0f7a17077f8665d1094124dd39
+        path: dist/guest-evidence/
+        if-no-files-found: error
+        retention-days: 14
+      if: ${{ !cancelled() }}
+    - name: Publish verified compiler plus provenance
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: structs-atto-compiler-wasm32-39ade0a5efaacc0f7a17077f8665d1094124dd39
+        path: dist/
+        if-no-files-found: error
+        retention-days: 14
+      if: ${{ !cancelled() }}
+    timeout-minutes: 180
+  structs-native-platform-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+    - *id001
+    - *id002
+    - name: Execute native Cranelift platform core without substituting browser Wasm
+      env:
+        EXPECTED_HEAD: 39ade0a5efaacc0f7a17077f8665d1094124dd39
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        git rev-parse HEAD^{tree}
+
+        rustup toolchain install stable --profile minimal
+
+        cargo +stable test --locked --manifest-path native/Cargo.toml --test platform_core_v1 --test atto_scalar_java_llvm_v1 --test strict_aot_negative_cli --test declarative_exports --test checked_i64_ref_layout --test checked_i64_interprocedural --test source_byte_limit_cli --test declarative_export_trailing_boundary'
+      if: ${{ !cancelled() }}
+    name: structs native-platform-core
+  structs-cargo-full:
+    name: structs cargo-full
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+    - *id001
+    - *id002
+    - run: 'rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+
+        rustup default 1.85.1
+
+        '
+    - name: Free disk
+      run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; df -h .
+    - name: Full cargo test
+      env:
+        RUST_MIN_STACK: '16777216'
+        CARGO_PROFILE_TEST_DEBUG: '0'
+        CARGO_PROFILE_DEV_DEBUG: '0'
+        CARGO_INCREMENTAL: '0'
+      run: 'rc=0; cargo test --locked --no-fail-fast > "$RUNNER_TEMP/cargo.log" 2>&1 || rc=$?
+
+        grep -E "^test result|^error" "$RUNNER_TEMP/cargo.log" | tail -5
+
+        df -h .
+
+        exit $rc
+
+        '
+    - if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: structs-cargo
+        path: ${{ runner.temp }}/cargo.log
+        retention-days: 7
+  structs-shared-cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+    - *id001
+    - *id002
+    - uses: actions/checkout@v4
+      with:
+        repository: atto-lang/atto-platform-conformance
+        ref: c661291b86f2755234541c3146bfa13deffcf64f
+        path: conformance
+        persist-credentials: false
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - name: Build the native and browser compilers
+      run: |
+        rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+        rustup default 1.85.1
+        cargo build --release --locked --bin attoc
+        cargo rustc --locked --release --lib --target wasm32-unknown-unknown --crate-type cdylib -- -C link-arg=--max-memory=67108864
+    - name: Extension packages
+      run: node tests/extension_package_guest.mjs target/release/attoc
+    - name: Shared extension cases
+      working-directory: conformance/fixtures/extension-methods-v1
+      run: node run.mjs rust-wasm.mjs $GITHUB_WORKSPACE/target/release/attoc $GITHUB_WORKSPACE/target/wasm32-unknown-unknown/release/atto_compiler.wasm
