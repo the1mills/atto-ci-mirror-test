@@ -1,0 +1,40 @@
+name: forge-div current-scalar-rebind
+'on':
+  push:
+    branches:
+    - '**'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: 72b4b0ec2ad4add2d0fa8e119a8797d029025319
+        persist-credentials: false
+        repository: atto-lang/atto-source.forge
+    - name: Verify exact source and compile
+      env:
+        EXPECTED_HEAD: 72b4b0ec2ad4add2d0fa8e119a8797d029025319
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        test "$(git write-tree)" = "$(git rev-parse HEAD^{tree})"
+
+        test -z "$(git status --porcelain --untracked-files=all)"
+
+        git rev-parse HEAD HEAD^{tree}
+
+        cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
+
+        cmake --build build --target oresforge oresforge_tests --parallel 2
+
+        ctest --test-dir build -R ''^oresforge_unit$'' --no-tests=error --output-on-failure
+
+        '
+    - name: Execute native scalar rebind guest and verify unused marker equivalence
+      shell: bash
+      run: "set -euo pipefail\nwork=\"$(mktemp -d)\"\ntrap 'rm -rf \"$work\"' EXIT\nprintf '%s\\n' 'fnc change(rebind int n):int{set n=n+1;set n=n*2;return n;} fnc outer(int n):int{return n+change(n);} fnc main():int{return outer(14)-2;}' > \"$work/guest.atto\"\ntest \"$(build/oresforge run \"$work/guest.atto\")\" = 42\nbuild/oresforge emit-asm x86_64 \"$work/guest.atto\" > \"$work/guest.s\"\nprintf '%s\\n' '#include <stdint.h>' 'extern int64_t oresforge_entry(void);' 'int main(void){return oresforge_entry()==42?0:1;}' > \"$work/host.c\"\nfor opt in 0 2; do\n  cc -O\"$opt\" \"$work/host.c\" \"$work/guest.s\" -o \"$work/guest\"\n  \"$work/guest\"\ndone\nprintf '%s\\n' 'fnc id(int n):int{return n;} fnc main():int{return id(42);}' > \"$work/fixed.atto\"\nsed 's/id(int n)/id(rebind int n)/' \"$work/fixed.atto\" > \"$work/marked.atto\"\nfor name in fixed marked; do\n  build/oresforge emit-asm x86_64 \"$work/$name.atto\" > \"$work/$name.s\"\ndone\ncmp \"$work/fixed.s\" \"$work/marked.s\"\nprintf '%s\\n' 'fnc bad(int n):int{set n=2;return n;} fnc main():int{return bad(1);}' > \"$work/reject.atto\"\nif build/oresforge emit-asm x86_64 \"$work/reject.atto\" > \"$work/reject.s\" 2> \"$work/reject.log\"; then exit 1; fi\ntest ! -s \"$work/reject.s\"\ngrep -F E_IMMUTABLE_REBIND \"$work/reject.log\"\n"

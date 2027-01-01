@@ -1,0 +1,36 @@
+name: forge-div verified-scalar-frame
+'on':
+  push:
+    branches:
+    - '**'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        compiler:
+        - g++
+        - clang++
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        persist-credentials: false
+        repository: atto-lang/atto-source.forge
+        ref: 72b4b0ec2ad4add2d0fa8e119a8797d029025319
+    - name: Compile actual emitter and compare native guests
+      env:
+        CXX: ${{ matrix.compiler }}
+      run: 'set -euo pipefail
+
+        "$CXX" -std=c++20 -O2 -I include tools/forge_scalar.cpp -o "$RUNNER_TEMP/forge_scalar"
+
+        bash tests/verified_scalar_frame.sh "$RUNNER_TEMP/forge_scalar" include
+
+        bash tests/native_nested_leading_scalar.sh "$RUNNER_TEMP/forge_scalar"
+
+        git diff --exit-code HEAD --
+
+        '

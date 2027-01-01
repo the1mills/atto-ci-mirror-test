@@ -1,0 +1,29 @@
+name: forge-div checked-u64-forge
+'on':
+  push:
+    branches:
+    - '**'
+permissions:
+  contents: read
+jobs:
+  checked-guests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        persist-credentials: false
+        ref: 72b4b0ec2ad4add2d0fa8e119a8797d029025319
+        repository: atto-lang/atto-source.forge
+    - name: Execute compiled native guests with two toolchains
+      run: 'clang++ --version
+
+        g++ --version
+
+        node --test tests/checked_u64_forge_native.test.mjs
+
+        '
+    - name: Execute bounded quotient and cross-target arithmetic checks
+      run: 'ATTO_U64_DIV_SOURCE="$PWD/tools/forge_checked_u64.cpp" python3 tests/checked_u64_division.py
+
+        '
