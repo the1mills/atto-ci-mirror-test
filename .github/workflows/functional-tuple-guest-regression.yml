@@ -1,4 +1,5 @@
 name: Functional tuple JVM and native host regression
+# Runs nightly, and on a change to its own files. fast-ci tests every source change.
 on: push
 permissions:
   contents: read
@@ -12,12 +13,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.java
-          ref: b23b1c65d051f5ff908e6a35da5bd72fd3fc291a
+          ref: 45cbfdbcd4ffe7c959e3b060acf1d2ebb780e88d
           persist-credentials: false
       - name: Verify exact source and corpus
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "b23b1c65d051f5ff908e6a35da5bd72fd3fc291a"
+          test "$(git rev-parse HEAD)" = "45cbfdbcd4ffe7c959e3b060acf1d2ebb780e88d"
           test -z "$(git status --porcelain)"
           test "$(git hash-object src/test/resources/atto/functional-tuple/net-native-tuple-corpus-v1.json)" = d9c3aa4bdb6df10b0a97d384fc5a0d9e7ab09aec
           echo "EXACT_TREE=$(git rev-parse HEAD^{tree})"
