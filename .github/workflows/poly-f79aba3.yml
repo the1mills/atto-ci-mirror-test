@@ -1,0 +1,97 @@
+# Runs public atto-lang/atto-polyglot-actors@f79aba3ab9396c116176a4f8ab70f8fe6e0a0411 unchanged. Not a source of truth.
+name: atto-polyglot-actors f79aba3 ci
+
+on:
+  push:
+    branches: [ci/atto-polyglot-actors-f79aba3]
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: core (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: atto-lang/atto-polyglot-actors
+          ref: f79aba3ab9396c116176a4f8ab70f8fe6e0a0411
+          persist-credentials: false
+      - name: Exact source
+        run: test "$(git rev-parse HEAD)" = f79aba3ab9396c116176a4f8ab70f8fe6e0a0411
+      - name: C/C++ conformance (-Werror)
+        run: make test
+      - name: ASan + UBSan
+        run: make test-asan
+      - name: Native images under TSan
+        run: make test-tsan
+      - name: PHP FFI header in sync with atto/actor.h
+        run: ./scripts/check-ffi-headers.sh
+      - name: CMake build
+        run: cmake -S . -B build-cmake && cmake --build build-cmake && ctest --test-dir build-cmake --output-on-failure
+
+  # Hosted macOS runners are capacity-limited and have gone unassigned; they get
+  # their own job so a queued Mac never blocks the language matrix.
+  core-macos:
+    name: core (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: atto-lang/atto-polyglot-actors
+          ref: f79aba3ab9396c116176a4f8ab70f8fe6e0a0411
+          persist-credentials: false
+      - name: Exact source
+        run: test "$(git rev-parse HEAD)" = f79aba3ab9396c116176a4f8ab70f8fe6e0a0411
+      - run: make test
+      - run: make test-asan
+      - run: cmake -S . -B build-cmake && cmake --build build-cmake && ctest --test-dir build-cmake --output-on-failure
+
+  lang:
+    name: ${{ matrix.lang }}
+    needs: core
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [python, nodejs, ruby, java, rust, dotnet, php, erlang, go]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: atto-lang/atto-polyglot-actors
+          ref: f79aba3ab9396c116176a4f8ab70f8fe6e0a0411
+          persist-credentials: false
+      - name: Exact source
+        run: test "$(git rev-parse HEAD)" = f79aba3ab9396c116176a4f8ab70f8fe6e0a0411
+      - if: matrix.lang == 'python'
+        uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - if: matrix.lang == 'nodejs'
+        uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - if: matrix.lang == 'ruby'
+        uses: ruby/setup-ruby@v1
+        with: { ruby-version: '3.3' }
+      - if: matrix.lang == 'java'
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '25' }
+      - if: matrix.lang == 'dotnet'
+        uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '8.0.x' }
+      - if: matrix.lang == 'php'
+        uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: ffi, ini-values: ffi.enable=1 }
+      - if: matrix.lang == 'erlang'
+        uses: erlef/setup-beam@v1
+        with: { otp-version: '27' }
+      - if: matrix.lang == 'go'
+        uses: actions/setup-go@v5
+        with: { go-version: '1.22' }
+      - name: Build native core
+        run: make all
+      - name: Conformance suite
+        env: { ATTO_REQUIRE_ALL: '1' }
+        run: ./scripts/test-langs.sh ${{ matrix.lang }}
