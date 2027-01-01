@@ -1,0 +1,53 @@
+name: llvm2927 checked-u64
+'on':
+  push:
+    branches:
+    - '**'
+permissions:
+  contents: read
+jobs:
+  checked-guests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        with_main:
+        - false
+        - true
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        repository: atto-lang/atto-source.llvm
+        ref: b44a63f5eddca66fe7dd00848ccbb11447e90c3e
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Verify source
+      run: 'test "$(git rev-parse HEAD)" = b44a63f5eddca66fe7dd00848ccbb11447e90c3e
+
+        test "$(git rev-parse HEAD^{tree})" = fd7a6bd3d5318c4af132b464bc9219991a27c99c'
+    - name: Merge main when asked
+      if: matrix.with_main
+      run: 'git -c user.name=ci -c user.email=ci@example.invalid merge --no-edit 0aae0af703bd2f1e88b751fe8f952d13991b4df6
+
+        git rev-parse HEAD^{tree}'
+    - name: Require native compiler and freestanding wasm linker
+      run: 'clang --version
+
+        clang++ --version
+
+        wasm-ld --version
+
+        node --version
+
+        '
+    - name: Compile and execute real guests
+      run: 'ulimit -c 0
+
+        node --test tests/checked_u64_native_wasm.test.mjs
+
+        '
+    - name: Execute bounded quotient and cross-target arithmetic checks
+      run: 'ATTO_U64_DIV_SOURCE="$PWD/tools/atto_checked_u64.cpp" python3 tests/checked_u64_division.py
+
+        '
