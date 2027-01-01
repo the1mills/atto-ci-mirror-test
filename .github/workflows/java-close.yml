@@ -1,0 +1,91 @@
+name: Java full suite, runtime close wait 50448c6a3a
+on:
+  push:
+    branches: [ci/atto-source.java-50448c6-close]
+permissions:
+  contents: read
+env:
+  SHA: 50448c6a3ad0674213cc50ab325fad271d06fe2f
+  TREE: fcf0b7c77d842ee49571cb079b5714c21bb6f814
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: atto-lang/atto-source.java
+          ref: 50448c6a3ad0674213cc50ab325fad271d06fe2f
+          persist-credentials: false
+      - name: Check the exact commit and tree
+        run: |
+          test "$(git rev-parse HEAD)" = "$SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$TREE"
+          nproc
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: graalvm
+          cache: maven
+      - name: Install z3
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends z3
+      - name: Run one sixth of all test classes
+        run: |
+          (cd src/test/java; find dev -name '*Test.java' | sed 's/.java$//; s#/#.#g' | sort) > /tmp/classes
+          awk -v k=${{ matrix.shard }} 'NR%6==k' /tmp/classes > /tmp/mine
+          echo "$(wc -l < /tmp/mine) of $(wc -l < /tmp/classes) classes"
+          mvn -B -ntp -Dsurefire.failIfNoSpecifiedTests=false -Dtest="$(paste -sd, /tmp/mine)" test
+      - name: Totals and failures
+        if: always()
+        run: |
+          grep -hoE '<testsuite [^>]*' target/surefire-reports/TEST-*.xml | grep -oE ' (tests|errors|failures|skipped)="[0-9]+"' | tr -d ' "' | awk -F= '{n[$1]+=$2} END {for (k in n) print "TOTAL", k, n[k]}'
+          grep -lE '<(failure|error)[ >]' target/surefire-reports/TEST-*.xml | sed 's/^/FAILED /' || true
+  repeats:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: atto-lang/atto-source.java
+          ref: 50448c6a3ad0674213cc50ab325fad271d06fe2f
+          persist-credentials: false
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: graalvm
+          cache: maven
+      - name: Repeat the close tests and the HTTP drain test on a busy machine
+        run: |
+          test "$(git rev-parse HEAD)" = "$SHA"
+          mvn -B -ntp -q test-compile
+          for i in $(seq 12); do (while :; do :; done) & done
+          for i in 1 2 3 4 5; do
+            mvn -B -ntp '-Dtest=ActorRuntimeCloseQuiescenceTest,SupervisorStrategyTest,NativeHttpTest#pooledListenerDrainWaitsForPostResponseGuestCarrierExit' test | grep -E 'Tests run:.*(Time|Skipped: [0-9]+$)|ERROR.*(Test|close)'
+            test "${PIPESTATUS[0]}" = 0
+          done
+          kill $(jobs -p)
+  pins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: atto-lang/atto-source.java
+          ref: 50448c6a3ad0674213cc50ab325fad271d06fe2f
+          persist-credentials: false
+      - name: Run the three workflows that pin ActorRuntime.java
+        env:
+          EXPECTED_HEAD: 50448c6a3ad0674213cc50ab325fad271d06fe2f
+        run: |
+          cat > /tmp/Steps.rb <<'R'
+          require 'yaml'
+          YAML.load_file(ARGV[0])['jobs'].each_value { |j| j['steps'].each { |s| puts s['run'] if s['run'] } }
+          R
+          for f in allocation-domain-authority-smt allocation-domain-identity-smt shared-actor-authority-547; do
+            ruby /tmp/Steps.rb .github/workflows/$f.yml > /tmp/$f.sh
+            bash -eo pipefail /tmp/$f.sh && echo "PIN PASS $f"
+          done
