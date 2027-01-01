@@ -1,9 +1,9 @@
 ---
-name: atto-source.java fast-ci 10daf22 (#4187, OSF-10 external mtd rejected)
+name: atto-source.java fast-ci 253ec2d (#4187 after merging main 97fa225)
 on:
   push:
     branches:
-    - ci/atto-source-java-10daf22
+    - ci/atto-source-java-253ec2d
 permissions:
   contents: read
 jobs:
@@ -15,12 +15,12 @@ jobs:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
         repository: atto-lang/atto-source.java
-        ref: 10daf226c148b97e24cc3bbb056bc326a5f69e75
+        ref: 253ec2d0bfe9390a8c27306de57b3875ddf2de6a
         persist-credentials: false
     - name: Verify source revision
       run: |
-        test "$(git rev-parse HEAD)" = 10daf226c148b97e24cc3bbb056bc326a5f69e75
-        test "$(git rev-parse 'HEAD^{tree}')" = e1e02f1e63d74717796b83c1ee1a8a16516edcea
+        test "$(git rev-parse HEAD)" = 253ec2d0bfe9390a8c27306de57b3875ddf2de6a
+        test "$(git rev-parse 'HEAD^{tree}')" = fd510246765a145421fbc843053a6ea8517232e8
     - name: Verify read-only Actions triage unit tests
       run: python3 -m unittest discover -s tests -p 'test_ci_run_triage.py' -v
     - name: Set up GraalVM
