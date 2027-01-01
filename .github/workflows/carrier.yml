@@ -410,7 +410,6 @@ jobs:
         if-no-files-found: error
         retention-days: 14
       if: ${{ !cancelled() }}
-    name: structs real-compiler
     timeout-minutes: 180
   structs-native-platform-core:
     runs-on: ubuntu-24.04
@@ -452,11 +451,13 @@ jobs:
         CARGO_PROFILE_TEST_DEBUG: '0'
         CARGO_PROFILE_DEV_DEBUG: '0'
         CARGO_INCREMENTAL: '0'
-      run: 'cargo test --locked --no-fail-fast > "$RUNNER_TEMP/cargo.log" 2>&1 || true
+      run: 'rc=0; cargo test --locked --no-fail-fast > "$RUNNER_TEMP/cargo.log" 2>&1 || rc=$?
 
         grep -E "^test result|^error" "$RUNNER_TEMP/cargo.log" | tail -5
 
         df -h .
+
+        exit $rc
 
         '
     - if: always()
