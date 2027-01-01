@@ -1,0 +1,65 @@
+name: atto-source.rs 46c8265 deferred let and val fields
+on:
+  push:
+    branches: ['ci/atto-rs-46c8265']
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [change, main]
+        shard: [0, 1, 2, 3]
+    name: test ${{ matrix.side }} ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      RUST_MIN_STACK: "16777216"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: atto-lang/atto-source.rs
+          ref: ${{ matrix.side == 'main' && '325974a3a469ae00dd641204c2a2cbae18216974' || '46c8265e0b4c2d929b82df512aa3ded8c37970f8' }}
+          persist-credentials: false
+      - name: Confirm commit
+        run: |
+          git rev-parse HEAD HEAD^{tree}
+          test "$(git rev-parse HEAD)" = "${{ matrix.side == 'main' && '325974a3a469ae00dd641204c2a2cbae18216974' || '46c8265e0b4c2d929b82df512aa3ded8c37970f8' }}"
+      - run: rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown && rustup default 1.85.1
+      - name: Test this shard
+        run: |
+          targets=$(ls tests/*.rs | sort | awk -v s=${{ matrix.shard }} 'NR%4==s {sub("tests/","");sub("\\.rs$","");printf "--test %s ",$0}')
+          extra=""; test "${{ matrix.shard }}" = 0 && extra="--lib --bins"
+          cargo test --locked --no-fail-fast $extra $targets 2>&1 | tee /tmp/log | grep -E '^(test result|test .*FAILED|error|---- )' || true
+          echo "TOTAL_PASSED $(grep -E '^test result' /tmp/log | awk '{p+=$4; f+=$6} END {print p, "FAILED", f}')"
+          grep -qE '^test result' /tmp/log && ! grep -qE '^test result: FAILED|^error' /tmp/log
+  guests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: atto-lang/atto-source.rs
+          ref: 46c8265e0b4c2d929b82df512aa3ded8c37970f8
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = 46c8265e0b4c2d929b82df512aa3ded8c37970f8 && test "$(git rev-parse 'HEAD^{tree}')" = b46bc97899ba1e53596bdcace0d549325fc2a02d
+      - run: rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown --component clippy && rustup default 1.85.1
+      - run: cargo build --locked --bin attoc
+      - name: Constructor programs in Wasm and JavaScript
+        if: always()
+        run: node tests/constructor-field-init-parity.mjs && ATTOC=target/debug/attoc node tests/constructor-alias-parity.mjs
+      - name: Fixture corpus
+        if: always()
+        run: ATTOC=target/debug/attoc node tests/conformance.mjs
+      - name: Recorded file hashes
+        if: always()
+        run: |
+          for w in canonical-trap-bang-admission scoped-error-handle-abi caught-error-rethrow; do
+            grep -oE 'git hash-object [^)]+\)" = [0-9a-f]{40}' .github/workflows/$w.yml | sed 's/git hash-object //;s/)" =//' | while read f h; do test "$(git hash-object $f)" = $h || { echo "stale $w $f"; exit 1; }; done || exit 1
+          done
+      - name: Clippy
+        if: always()
+        run: cargo clippy --locked --all-targets -- -D warnings
