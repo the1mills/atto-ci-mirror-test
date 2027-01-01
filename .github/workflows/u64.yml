@@ -28,9 +28,13 @@ jobs:
         test "$(git rev-parse HEAD^{tree})" = fd7a6bd3d5318c4af132b464bc9219991a27c99c'
     - name: Merge main when asked
       if: matrix.with_main
-      run: 'git -c user.name=ci -c user.email=ci@example.invalid merge --no-edit 0aae0af703bd2f1e88b751fe8f952d13991b4df6
+      run: 'git -c user.name=ci -c user.email=ci@example.invalid merge --no-edit b032790a1c6c428486c8f8f4da1a160e556349bf
 
         git rev-parse HEAD^{tree}'
+    - name: Install the wasm linker (carrier only)
+      run: 'sudo apt-get update -q && sudo apt-get install -y -q lld
+
+        wasm-ld --version'
     - name: Require native compiler and freestanding wasm linker
       run: 'clang --version
 
@@ -51,3 +55,4 @@ jobs:
       run: 'ATTO_U64_DIV_SOURCE="$PWD/tools/atto_checked_u64.cpp" python3 tests/checked_u64_division.py
 
         '
+      if: '!cancelled()'
