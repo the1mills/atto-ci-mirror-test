@@ -11,22 +11,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {what: java-refuse, repo: java, sha: 7a1aeaf600e6a74adc1fdf1064ef67dad189c52b, part: 0}
-          - {what: java-refuse, repo: java, sha: 7a1aeaf600e6a74adc1fdf1064ef67dad189c52b, part: 1}
-          - {what: java-refuse, repo: java, sha: 7a1aeaf600e6a74adc1fdf1064ef67dad189c52b, part: 2}
-          - {what: java-refuse, repo: java, sha: 7a1aeaf600e6a74adc1fdf1064ef67dad189c52b, part: 3}
-          - {what: java-purity, repo: java, sha: 409a2c663f685c9b3d764914dd9ba4ec58a704ca, part: 0}
-          - {what: java-purity, repo: java, sha: 409a2c663f685c9b3d764914dd9ba4ec58a704ca, part: 1}
-          - {what: java-purity, repo: java, sha: 409a2c663f685c9b3d764914dd9ba4ec58a704ca, part: 2}
-          - {what: java-purity, repo: java, sha: 409a2c663f685c9b3d764914dd9ba4ec58a704ca, part: 3}
-          - {what: graal-refuse, repo: graal, sha: 13c1fa6c5b86d8fe28403471781d25ef525fbfa8, part: 0}
-          - {what: graal-refuse, repo: graal, sha: 13c1fa6c5b86d8fe28403471781d25ef525fbfa8, part: 1}
-          - {what: graal-refuse, repo: graal, sha: 13c1fa6c5b86d8fe28403471781d25ef525fbfa8, part: 2}
-          - {what: graal-refuse, repo: graal, sha: 13c1fa6c5b86d8fe28403471781d25ef525fbfa8, part: 3}
-          - {what: graal-purity, repo: graal, sha: d4bb8bed74ab413288e0a09c4ff27189deb671a4, part: 0}
-          - {what: graal-purity, repo: graal, sha: d4bb8bed74ab413288e0a09c4ff27189deb671a4, part: 1}
-          - {what: graal-purity, repo: graal, sha: d4bb8bed74ab413288e0a09c4ff27189deb671a4, part: 2}
-          - {what: graal-purity, repo: graal, sha: d4bb8bed74ab413288e0a09c4ff27189deb671a4, part: 3}
+          - {what: java-refuse, repo: java, sha: 79c7cb42128dd5816ffc5c8ef4932a15d6ae2348, part: 0}
+          - {what: java-refuse, repo: java, sha: 79c7cb42128dd5816ffc5c8ef4932a15d6ae2348, part: 1}
+          - {what: java-refuse, repo: java, sha: 79c7cb42128dd5816ffc5c8ef4932a15d6ae2348, part: 2}
+          - {what: java-refuse, repo: java, sha: 79c7cb42128dd5816ffc5c8ef4932a15d6ae2348, part: 3}
+          - {what: graal-refuse, repo: graal, sha: b0c366d8da5db503e7014eb257583f0192a59a0c, part: 0}
+          - {what: graal-refuse, repo: graal, sha: b0c366d8da5db503e7014eb257583f0192a59a0c, part: 1}
+          - {what: graal-refuse, repo: graal, sha: b0c366d8da5db503e7014eb257583f0192a59a0c, part: 2}
+          - {what: graal-refuse, repo: graal, sha: b0c366d8da5db503e7014eb257583f0192a59a0c, part: 3}
     steps:
     - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
       with: {version: '25.3', java-version: '25', distribution: graalvm}
