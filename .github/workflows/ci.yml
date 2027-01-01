@@ -1,0 +1,159 @@
+name: 'atto-source.c: ci.yml'
+'on':
+- push
+permissions:
+  contents: read
+jobs:
+  portable32:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        persist-credentials: false
+        ref: 0b917e84c3f297d82cf77fa7cd9b88b188c147df
+        repository: atto-lang/atto-source.c
+    - name: Verify pinned source tree
+      run: 'test "$(git -C . rev-parse HEAD)" = 0b917e84c3f297d82cf77fa7cd9b88b188c147df
+
+        test "$(git -C . rev-parse ''HEAD^{tree}'')" = 27bf6cf6f82988c1b44be375e10c116a0a964b6d
+
+        '
+    - name: Install narrow-target code generators and simulators
+      run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends clang-19 libsimavr-dev mspdebug
+    - name: Execute one emitted program on AMD64, ARM32, ARM64, RV32, RV64, WASM32, AVR and MSP430
+      run: 'set -euo pipefail
+
+        cargo build --locked
+
+        python3 -m venv "$RUNNER_TEMP/portable32"
+
+        "$RUNNER_TEMP/portable32/bin/pip" install ziglang==0.17.1 unicorn==2.1.4 pyelftools==0.33
+
+        "$RUNNER_TEMP/portable32/bin/python" tests/portable32/check.py
+
+        '
+  parity:
+    name: parity (${{ matrix.cc }}${{ matrix.mode && format(' {0}', matrix.mode) || '' }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - cc: gcc
+          mode: ''
+          env: ''
+        - cc: gcc
+          mode: sanitize
+          env: SANITIZE=1
+        - cc: gcc
+          mode: soft-i64
+          env: SOFT_I64=1 SANITIZE=1
+        - cc: gcc
+          mode: portable
+          env: PORTABLE=1 SANITIZE=1
+        - cc: clang
+          mode: sanitize
+          env: SANITIZE=1
+        - cc: tcc
+          mode: ''
+          env: STRICT=0 OPT_LEVELS=-O0
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        repository: atto-lang/atto-source.c
+        ref: 0b917e84c3f297d82cf77fa7cd9b88b188c147df
+        persist-credentials: false
+    - name: Verify pinned source tree
+      run: 'test "$(git -C . rev-parse HEAD)" = 0b917e84c3f297d82cf77fa7cd9b88b188c147df
+
+        test "$(git -C . rev-parse ''HEAD^{tree}'')" = 27bf6cf6f82988c1b44be375e10c116a0a964b6d
+
+        '
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - name: Install C toolchain
+      run: 'sudo apt-get update -qq
+
+        sudo apt-get install -y -qq ${{ matrix.cc == ''tcc'' && ''tcc'' || matrix.cc }}
+
+        ${{ matrix.cc }} -v 2>&1 | tail -1 || true
+
+        '
+    - name: Build attoc-c
+      run: cargo build --locked
+    - name: Host tests
+      run: cargo test --locked
+    - name: Shared select-arms corpus through generated C
+      if: ${{ matrix.cc != 'tcc' && !matrix.mode }}
+      run: CC=${{ matrix.cc }} node tests/select_arms_v1/check-corpus.mjs bash tests/select_arms_v1/run.sh
+    - name: Differential parity against reference guest Wasm
+      run: env CC=${{ matrix.cc }} ${{ matrix.env }} node tests/parity.mjs
+  llvm-parity:
+    name: parity (LLVM native)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        repository: atto-lang/atto-source.c
+        ref: 0b917e84c3f297d82cf77fa7cd9b88b188c147df
+        persist-credentials: false
+    - name: Verify pinned source tree
+      run: 'test "$(git -C . rev-parse HEAD)" = 0b917e84c3f297d82cf77fa7cd9b88b188c147df
+
+        test "$(git -C . rev-parse ''HEAD^{tree}'')" = 27bf6cf6f82988c1b44be375e10c116a0a964b6d
+
+        '
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - name: Install LLVM 18 toolchain
+      run: "sudo apt-get update -qq\nsudo apt-get install -y -qq --no-install-recommends \\\n  gcc clang-18 llvm-18 llvm-18-dev cmake ninja-build libzstd-dev zlib1g-dev\n"
+    - name: Restore LLVM reference compiler
+      id: reference
+      uses: actions/cache@v4
+      with:
+        path: build/llvm-reference
+        key: llvm-reference-ubuntu-24.04-llvm18-${{ hashFiles('Cargo.toml', 'scripts/build_llvm_reference.sh') }}
+    - name: Build LLVM reference compiler
+      if: steps.reference.outputs.cache-hit != 'true'
+      run: LLVM_DIR=/usr/lib/llvm-18/lib/cmake/llvm scripts/build_llvm_reference.sh build/llvm-reference
+    - name: Build attoc-c
+      run: cargo build --locked
+    - name: Differential parity against LLVM native output
+      run: CC=gcc LLVM_CLANG=clang-18 node tests/llvm_parity.mjs
+    - name: Random programs against guest Wasm and LLVM native output
+      run: CC=gcc SANITIZE=0 LLVM_CLANG=clang-18 FUZZ_LLVM=1 JOBS=4 node tests/fuzz.mjs --count 400
+  fuzz:
+    name: random programs (${{ matrix.cc }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - cc: gcc
+          seed: 1
+        - cc: clang
+          seed: 100001
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        repository: atto-lang/atto-source.c
+        ref: 0b917e84c3f297d82cf77fa7cd9b88b188c147df
+        persist-credentials: false
+    - name: Verify pinned source tree
+      run: 'test "$(git -C . rev-parse HEAD)" = 0b917e84c3f297d82cf77fa7cd9b88b188c147df
+
+        test "$(git -C . rev-parse ''HEAD^{tree}'')" = 27bf6cf6f82988c1b44be375e10c116a0a964b6d
+
+        '
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - name: Build attoc-c
+      run: cargo build --locked
+    - name: Random programs against guest Wasm
+      run: CC=${{ matrix.cc }} JOBS=4 node tests/fuzz.mjs --seed ${{ matrix.seed }} --count 400
