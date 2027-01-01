@@ -17,10 +17,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.llvm
-          ref: fb18dd01b1da5ddd36f8487cde2d4e50a8cea865
+          ref: 54aa28af588cc2c3aba5271e06b3faa0bc821b25
           persist-credentials: false
       - name: Verify exact HEAD
-        run: test "$(git rev-parse HEAD)" = fb18dd01b1da5ddd36f8487cde2d4e50a8cea865
+        run: test "$(git rev-parse HEAD)" = 54aa28af588cc2c3aba5271e06b3faa0bc821b25
       - name: Run the thread and task programs
         env:
           SANITIZE: ${{ matrix.sanitize }}
@@ -30,4 +30,4 @@ jobs:
           sudo apt-get install -y -qq clang libsqlite3-dev
           cargo build --locked --manifest-path nominal-compiler/Cargo.toml --bin atto-llvm
           scripts/test-native-threads.sh nominal-compiler/target/debug/atto-llvm "$RUNNER_TEMP/threads"
-          scripts/test-native-programs.sh nominal-compiler/target/debug/atto-llvm "$RUNNER_TEMP/programs" tasks-v1 actor-pools-v1 actor-tasks-v1 enum-actors-v1 task-scope-v1
+          scripts/test-native-programs.sh nominal-compiler/target/debug/atto-llvm "$RUNNER_TEMP/programs" tasks-v1 actor-pools-v1 actor-tasks-v1 enum-actors-v1 task-scope-v1 expect-v1 contracts-v1 taken-mail-v1

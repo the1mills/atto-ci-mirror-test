@@ -14,10 +14,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.llvm
-          ref: fb18dd01b1da5ddd36f8487cde2d4e50a8cea865
+          ref: 54aa28af588cc2c3aba5271e06b3faa0bc821b25
           persist-credentials: false
       - name: Verify exact HEAD
-        run: test "$(git rev-parse HEAD)" = fb18dd01b1da5ddd36f8487cde2d4e50a8cea865
+        run: test "$(git rev-parse HEAD)" = 54aa28af588cc2c3aba5271e06b3faa0bc821b25
       - name: Shared upgrade rules (atto-common-source main)
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -47,6 +47,14 @@ jobs:
         run: |
           ATTO_RUNTIME_OBJECTS="$RUNNER_TEMP/runtime" node tests/schedule_control_v1.mjs \
             --compiler nominal-compiler/target/release/atto-llvm
+      - name: Keep actors in a file
+        if: ${{ !cancelled() }}
+        run: |
+          clang++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fsanitize=address,undefined -I src/main/cpp \
+            tests/saved_actor_v1_test.cpp -lsqlite3 -o "$RUNNER_TEMP/saved-actor-v1-test"
+          "$RUNNER_TEMP/saved-actor-v1-test"
+          ATTO_RUNTIME_OBJECTS="$RUNNER_TEMP/runtime" node tests/saved_actor_host_v1.mjs \
+            --compiler nominal-compiler/target/release/atto-llvm --sanitize ${{ matrix.sanitize }}
       - name: Keep what a receive creates in its actor's heap
         if: ${{ !cancelled() }}
         run: |
