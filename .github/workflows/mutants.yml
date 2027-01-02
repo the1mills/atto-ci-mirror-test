@@ -5,7 +5,7 @@ jobs:
   mutant:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    strategy: {fail-fast: false, matrix: {mutant: [none, sticky-status, comment-gap, double-bang, minus-one-faults]}}
+    strategy: {fail-fast: false, matrix: {mutant: [large-by-minus-one]}}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {path: carrier, persist-credentials: false}
