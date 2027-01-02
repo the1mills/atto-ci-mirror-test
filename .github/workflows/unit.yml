@@ -1,0 +1,18 @@
+name: unit
+on: push
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.cranelift
+          ref: 135530fd53f6b9d6b860c889f368f847a85a140c
+          persist-credentials: false
+      - name: Verify exact HEAD
+        run: test "$(git rev-parse HEAD)" = 135530fd53f6b9d6b860c889f368f847a85a140c
+      - name: All tests of the compiler
+        run: cargo test --locked --no-fail-fast
