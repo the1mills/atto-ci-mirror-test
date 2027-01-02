@@ -1,58 +1,39 @@
-name: Test the next Play compiler
+name: Test the next Play compiler on PR 474
 on:
   push:
     branches:
-    - ci/play-candidate-fad66d6
+    - ci/play-candidate-fad66d6-on-474
 permissions:
   contents: read
 jobs:
-  mac-build:
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        persist-credentials: false
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        repository: atto-lang/atto-source.rs
-        ref: 154e8d34507f44560a64294e1c8909f4e72bc536
-        path: rs
-        persist-credentials: false
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        repository: atto-lang/atto-lang.github.io
-        ref: d893cf250e305ccc007b93d68f7a6222bd70925c
-        path: site
-        persist-credentials: false
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-      with:
-        node-version: '22'
-    - name: Build
-      run: bash build.sh
-  examples:
+  examples-and-unit:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+    - &1
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
         persist-credentials: false
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+    - &2
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
         repository: atto-lang/atto-source.rs
         ref: 154e8d34507f44560a64294e1c8909f4e72bc536
         path: rs
         persist-credentials: false
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+    - &3
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
         repository: atto-lang/atto-lang.github.io
-        ref: d893cf250e305ccc007b93d68f7a6222bd70925c
+        ref: cf65c82bb7981089a6b927215b0b34640fe2fdc0
         path: site
         persist-credentials: false
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+    - &4
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
       with:
         node-version: '22'
-    - name: Build
+    - &5
+      name: Build
       run: bash build.sh
     - name: Every example in both compilers
       run: |
@@ -60,31 +41,7 @@ jobs:
         cat sweep.txt
         sed "s/^/::notice::/" sweep.txt | head -9
         exit $r
-  unit:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        persist-credentials: false
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        repository: atto-lang/atto-source.rs
-        ref: 154e8d34507f44560a64294e1c8909f4e72bc536
-        path: rs
-        persist-credentials: false
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        repository: atto-lang/atto-lang.github.io
-        ref: d893cf250e305ccc007b93d68f7a6222bd70925c
-        path: site
-        persist-credentials: false
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-      with:
-        node-version: '22'
-    - name: Build
-      run: bash build.sh
-    - &1
+    - &6
       name: Install in the page
       run: bash install.sh
     - name: Site scripts
@@ -103,27 +60,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        persist-credentials: false
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        repository: atto-lang/atto-source.rs
-        ref: 154e8d34507f44560a64294e1c8909f4e72bc536
-        path: rs
-        persist-credentials: false
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        repository: atto-lang/atto-lang.github.io
-        ref: d893cf250e305ccc007b93d68f7a6222bd70925c
-        path: site
-        persist-credentials: false
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-      with:
-        node-version: '22'
-    - name: Build
-      run: bash build.sh
     - *1
+    - *2
+    - *3
+    - *4
+    - *5
+    - *6
     - name: Smoke
       if: always()
       run: |-
@@ -136,43 +78,6 @@ jobs:
         export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
         cd site
         npm --prefix play run test:e2e
-    - name: Projects
-      if: always()
-      run: |-
-        export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
-        cd site
-        npm --prefix play run test:project
-  pr-474:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        persist-credentials: false
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        repository: atto-lang/atto-source.rs
-        ref: 154e8d34507f44560a64294e1c8909f4e72bc536
-        path: rs
-        persist-credentials: false
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        repository: atto-lang/atto-lang.github.io
-        ref: cf65c82bb7981089a6b927215b0b34640fe2fdc0
-        path: site
-        persist-credentials: false
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-      with:
-        node-version: '22'
-    - name: Build
-      run: bash build.sh
-    - *1
-    - name: Play tests
-      if: always()
-      run: |-
-        export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
-        cd site
-        npm --prefix play test
     - name: Projects
       if: always()
       run: |-
