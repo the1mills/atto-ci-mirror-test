@@ -1,0 +1,79 @@
+name: carrier atto net proxy check bf3f06877
+on: push
+permissions:
+  contents: read
+env:
+  LAB_SHA: bd55ae14c92f6635fbf116cc91bd17889ae6b250
+  NET: bf3f06877282e0c4c5014e580f7127c6459301b4
+  BASE: d3e6d4aebc3b3c1e260a00b0987118bdc2a7b250
+  REVERSE: d46907eaa766c9f8137c014d5edbcc13ff2fc7d1
+  FORWARD: d8e1cb568e6c1bef2a43f0462856429cc32bcc85
+  PINGORA: 78ea1446c9c4e29843b546288a445d71047bdc70
+  DEPLOY: c526a62418fe5d174b3a883e5290a3d2b9a66f78
+  GET: |
+    get() { git init -q "$2"; git -C "$2" fetch -q --depth 1 "https://github.com/$1.git" "$3"; git -C "$2" checkout -q --detach FETCH_HEAD; test "$(git -C "$2" rev-parse HEAD)" = "$3"; }
+defaults:
+  run:
+    shell: bash
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+        part: [suite, probe, proxy]
+        include:
+          - { os: ubuntu-24.04, part: suite-base }
+          - { os: windows-2022, part: suite-base }
+          - { os: ubuntu-24.04, part: native }
+          - { os: ubuntu-24.04, part: guests }
+    name: ${{ matrix.part }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with: { dotnet-version: 10.0.x }
+      - name: Fetch
+        run: eval "$GET"; git config --global core.autocrlf false; if [ '${{ matrix.part }}' = suite-base ]; then get atto-lang/atto-source.net net "$BASE"; else get atto-lang/atto-source.net net "$NET"; fi
+      - name: Run
+        working-directory: net
+        run: |
+          case '${{ matrix.part }}' in
+            suite*) dotnet run -c Release --project verification/Ores.Net.Tests ;;
+            probe) dotnet run -c Release --project verification/Ores.Net.HttpProbe ;;
+            proxy) dotnet run -c Release --project verification/Ores.Net.HttpProbe -- proxy ;;
+            native) sudo apt-get update -qq && sudo apt-get install -y -qq clang
+              dotnet publish verification/Ores.Net.HttpProbe -c Release -r linux-x64 -p:PublishAot=true -o artifacts/http-native
+              artifacts/http-native/Ores.Net.HttpProbe ;;
+            guests) sudo apt-get update -qq && sudo apt-get install -y -qq clang
+              bash verification/verify-http-actors-native-aot.sh linux-x64
+              python verification/verify-source-stdout-native-aot.py linux-x64 --out "$RUNNER_TEMP/source-stdout"
+              python verification/verify-scheduler-receipt-native-aot.py linux-x64 --out artifacts/source-scheduler-receipt ;;
+          esac
+  proxies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with: { dotnet-version: 10.0.x }
+      - name: Build
+        run: |
+          eval "$GET"; sudo mkdir -p /w && sudo chown "$USER" /w && cd /w
+          get atto-lang/atto-platform-conformance conformance "$LAB_SHA"
+          get atto-poc/atto-reverse-proxy-demo.atto guests/reverse "$REVERSE"
+          get atto-poc/atto-forward-proxy-demo.atto guests/forward "$FORWARD"
+          get atto-poc/atto-pingora-clone.atto guests/pingora "$PINGORA"
+          get atto-lang/atto-source.net compiler "$NET"; get atto-lang/atto-deploy.rs deploy "$DEPLOY"
+          sudo apt-get update -qq && sudo apt-get install -y -qq clang
+          (cd deploy && cargo build --release --locked -p atto-deploy) & d=$!
+          (cd conformance/tools/proxy-lab && cargo build --release --locked)
+          conformance/tools/proxy-lab/build-atto.sh net compiler guests out/net; wait $d
+      - name: Wire checks
+        run: |
+          cd /w/conformance/tools/proxy-lab; bad=0
+          for c in 1 4; do for k in reverse:18180 forward:18190 pingora:18185; do
+            echo "===== net ${k%:*} carriers=$c"; target/release/proxy-lab wire "${k%:*}" --proxy "127.0.0.1:${k#*:}" -- "/w/out/net/${k%:*}" "$c" || bad=1
+          done; done; exit $bad
+      - name: Replace the worker under load
+        if: ${{ !cancelled() }}
+        run: cd /w && ATTO_DEPLOY=/w/deploy/target/release/atto-deploy conformance/tools/proxy-lab/upgrade-atto.sh net compiler guests out/net

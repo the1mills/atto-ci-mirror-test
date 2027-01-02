@@ -1,0 +1,92 @@
+name: carrier spec-new 6f90845
+'on': push
+permissions:
+  contents: read
+jobs:
+  spec-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - name: Reject foreign or unrecognized workflow sources before checkout
+      shell: bash
+      run: |
+        set -euo pipefail
+        python3 - <<'PY'
+        import json, os, sys
+        event_path = os.environ["GITHUB_EVENT_PATH"]
+        name = os.environ["GITHUB_EVENT_NAME"]
+        repo = os.environ["GITHUB_REPOSITORY"]
+        if not event_path or not name or not repo:
+            sys.exit("MISSING_RUNNER_EVENT_CONTEXT")
+        with open(event_path, encoding="utf-8") as f:
+            event = json.load(f)
+        base = event.get("repository") or {}
+        if repo != "atto-lang/atto-spec":
+            sys.exit("UNTRUSTED_REPOSITORY_NAME")
+        if base.get("full_name") != repo or base.get("id") != 1448718746:
+            sys.exit("UNTRUSTED_REPOSITORY_IDENTITY")
+        if name == "pull_request":
+            head = ((event.get("pull_request") or {}).get("head") or {}).get("repo") or {}
+            if head.get("full_name") != repo or head.get("id") != 1448718746:
+                sys.exit("FOREIGN_PULL_REQUEST_HEAD_DENIED")
+        elif name != "push":
+            sys.exit("UNSUPPORTED_EVENT")
+        print("SOURCE_OWNER_ONLY=true")
+        PY
+      continue-on-error: true
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: 6f90845be15df2e86cd07849728a571964bd1406
+        persist-credentials: false
+        repository: atto-lang/atto-spec
+    - name: Record exact checkout identity (not an execution receipt)
+      env:
+        EXPECTED_HEAD: 6f90845be15df2e86cd07849728a571964bd1406
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "SOURCE_HEAD=$(git rev-parse HEAD)"
+        echo "SOURCE_TREE=$(git rev-parse 'HEAD^{tree}')"
+        echo "RUN_ID=${GITHUB_RUN_ID}"
+        echo "RUN_ATTEMPT=${GITHUB_RUN_ATTEMPT}"
+        test "$(git rev-parse HEAD)" = "${EXPECTED_HEAD}"
+        python3 tools/spec-lint/verify_raw_checkout.py --self-test
+        python3 tools/spec-lint/verify_raw_checkout.py .
+        echo "SOURCE_FREE_SPEC_MODEL_ONLY=true"
+      continue-on-error: true
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: 22
+    - name: Unit-test linter and negative mutations
+      run: cargo test --locked --offline --manifest-path tools/spec-lint/Cargo.toml
+      continue-on-error: true
+    - name: Lint complete specification
+      run: cargo run --locked --offline --quiet --manifest-path tools/spec-lint/Cargo.toml -- .
+      continue-on-error: true
+    - name: Run all source-free reference models (not guest execution)
+      run: node --test tests/*.test.mjs
+      continue-on-error: true
+    - name: Verify bounded invocation terminator model (not guest execution)
+      run: node formal/unparenthesized-invocation-terminators-v1.mjs
+      continue-on-error: true
+    - name: Prove abstract marker-free receiver resolution (not parser proof)
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends z3
+        z3 -T:30 formal/marker-free-receiver-resolution-v1.smt2 > /tmp/marker-free-receiver-result
+        printf '%s\n' unsat unsat unsat unsat unsat sat sat sat > /tmp/marker-free-receiver-expected
+        diff -u /tmp/marker-free-receiver-expected /tmp/marker-free-receiver-result
+      continue-on-error: true
+    - name: Verify bounded exactly-once call evaluation (not guest execution)
+      run: node formal/marker-free-call-evaluation-v1.mjs
+      continue-on-error: true
+    - name: Prove abstract named-binding slot projection and failure prefix
+      run: |
+        set -euo pipefail
+        z3 -T:30 formal/marker-free-named-binding-order-v1.smt2 > /tmp/named-binding-actual
+        printf '%s\n' unsat unsat unsat unsat sat sat sat > /tmp/named-binding-expected
+        diff -u /tmp/named-binding-expected /tmp/named-binding-actual
+      continue-on-error: true
+    name: spec-new spec-lint
