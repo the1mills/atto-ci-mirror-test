@@ -1,0 +1,108 @@
+name: carrier atto jvm proxy cost d2899c6 694a016
+on: push
+permissions:
+  contents: read
+env:
+  LAB_SHA: 5e3a49c55595275e229364cab7f113bb0c35f3ee
+  JAVA_NEW: d2899c600d1c31c81bf425e6bf4d5ed55b328f1e
+  GRAAL_NEW: 694a016151767eb94ad8bf894580cc00495c09e0
+  JAVA_BASE: 3c5bcb45b61efef3ff473e9a6d443981b553f7e1
+  GRAAL_BASE: 89a57de15ce24fd25ce24451f47532f4c0787b77
+  REVERSE: 08c96ad4511c6780134873b706a6d841a27cf6ef
+  FORWARD: b7eacc72d87a842f80bced939d06c255d7c11a38
+  PINGORA: ad6e3eafbbd0c0f8258b784a4337919144c34f9b
+  DEPLOY: c526a62418fe5d174b3a883e5290a3d2b9a66f78
+  GET: |
+    get() { git init -q "$2"; git -C "$2" fetch -q --depth 1 "https://github.com/$1.git" "$3"; git -C "$2" checkout -q --detach FETCH_HEAD; test "$(git -C "$2" rev-parse HEAD)" = "$3"; }
+    declare -A NEW=([java]=$JAVA_NEW [graal]=$GRAAL_NEW) BASE=([java]=$JAVA_BASE [graal]=$GRAAL_BASE)
+    sudo mkdir -p /w && sudo chown "$USER" /w && cd /w
+    get atto-lang/atto-platform-conformance conformance "$LAB_SHA"
+    get atto-poc/atto-reverse-proxy-demo.atto guests/reverse "$REVERSE"
+    get atto-poc/atto-forward-proxy-demo.atto guests/forward "$FORWARD"
+    get atto-poc/atto-pingora-clone.atto guests/pingora "$PINGORA"
+defaults: { run: { shell: bash } }
+jobs:
+  tests:
+    strategy: { fail-fast: false, matrix: { backend: [java, graal] } }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+        with: { java-version: '25', distribution: graalvm }
+      - run: |
+          eval "$GET"; get atto-lang/atto-source.${{ matrix.backend }} compiler "${NEW[${{ matrix.backend }}]}"; cd compiler
+          mvn -B -ntp -Dores.runtime.carriers=native -Dsurefire.failIfNoSpecifiedTests=false '-Dtest=NioReadinessGroupTest,RequestTokensTest,LocalityCarrierPool*Test,CarrierHttpServerTest,HttpProxyGuestTest,NativeHttp*Test,Http*Test,OresVM*Test,OresTimers*Test,OresFuture*Test,OresScheduler*Test,AsyncNio*Test,VmNio*Test,ActorTcp*Test,WebSocket*Test,OutboundHttp*Test,NioLineSocketTest,AttoNioReactorStressGuestTest' test
+  proxies:
+    strategy: { fail-fast: false, matrix: { backend: [java, graal] } }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+        with: { java-version: '25', distribution: graalvm }
+      - name: Build
+        run: |
+          eval "$GET"; b=${{ matrix.backend }}; get atto-lang/atto-source.$b compiler "${NEW[$b]}"; get atto-lang/atto-deploy.rs deploy "$DEPLOY"
+          (cd deploy && cargo build --release --locked -p atto-deploy) & d=$!
+          (cd conformance/tools/proxy-lab && cargo build --release --locked)
+          conformance/tools/proxy-lab/build-atto.sh $b compiler guests out/$b; wait $d
+      - name: Wire checks
+        run: |
+          cd /w/conformance/tools/proxy-lab; bad=0
+          for k in reverse:18180 forward:18190 pingora:18185; do
+            echo "===== ${{ matrix.backend }} ${k%:*}"; target/release/proxy-lab wire "${k%:*}" --proxy "127.0.0.1:${k#*:}" -- "/w/out/${{ matrix.backend }}/${k%:*}" || bad=1
+          done; exit $bad
+      - name: Replace the worker under load
+        if: ${{ !cancelled() }}
+        run: cd /w && ATTO_DEPLOY=/w/deploy/target/release/atto-deploy conformance/tools/proxy-lab/upgrade-atto.sh ${{ matrix.backend }} compiler guests out/${{ matrix.backend }}
+  speed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+        with: { java-version: '25', distribution: graalvm }
+      - name: Build
+        run: |
+          eval "$GET"; mkdir one; for k in reverse forward pingora; do cp -R guests/$k one/$k; done
+          for b in java graal; do get atto-lang/atto-source.$b $b-new "${NEW[$b]}"; get atto-lang/atto-source.$b $b-base "${BASE[$b]}"; done
+          sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake nginx-light
+          for b in java graal; do for v in new base; do conformance/tools/proxy-lab/build-atto.sh $b $b-$v guests out/$b-$v >log-$b-$v 2>&1 & done; wait; done; tail -n 3 log-*
+          cd conformance/tools/proxy-lab && cargo build --release --locked && cargo build --release --locked --manifest-path reference-pingora/Cargo.toml
+          lscpu | grep -E 'Model name|^CPU\(s\)'
+      - name: Compare
+        run: |
+          cd /w/conformance/tools/proxy-lab; export SECS=4 ROUNDS=5
+          row() { printf '%s\t127.0.0.1:18180\t%s\t%s\n' "$1" "$2" "${3:-2}"; }
+          { row nginx-4 "./nginx.sh 4"; row real-pingora-4 "env THREADS=4 reference-pingora/target/release/reference-pingora"
+            for b in java graal; do for v in base new; do row "$b-$v" "/w/out/$b-$v/reverse" 10; done; done; } | ./compare.sh | tee -a "$GITHUB_STEP_SUMMARY"
+  profile:
+    strategy: { fail-fast: false, matrix: { backend: [java, graal] } }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+        with: { java-version: '25', distribution: graalvm }
+      - name: Build
+        run: |
+          eval "$GET"; b=${{ matrix.backend }}; get atto-lang/atto-source.$b compiler "${NEW[$b]}"
+          sudo apt-get update -qq; sudo apt-get install -y -qq clang strace "linux-tools-$(uname -r)" linux-tools-common >/dev/null
+          conformance/tools/proxy-lab/build-atto.sh $b compiler guests out/$b; cd conformance/tools/proxy-lab && cargo build --release --locked
+      - name: Profile
+        run: |
+          set +e +o pipefail; cd /w/conformance/tools/proxy-lab; lab=target/release/proxy-lab
+          sudo sysctl -qw kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0; lscpu | grep 'Model name'
+          export JAVA_TOOL_OPTIONS='-XX:+PreserveFramePointer -XX:+UnlockDiagnosticVMOptions -XX:+DebugNonSafepoints'
+          /w/out/${{ matrix.backend }}/reverse >/w/log 2>&1 & pid=$!
+          sleep 4
+          $lab load --with-origin --proxy 127.0.0.1:18180 --target /a/bytes/1024 --size 1024 --clients 64 --warm 40 --secs 30 >/w/load 2>&1 & load=$!
+          sleep 42
+          perf record -q -e cpu-clock -F 1499 -g -p $pid -o /w/p -- sleep 8
+          jcmd $pid Compiler.perfmap >/dev/null
+          t=$(for s in futex read write writev epoll_wait epoll_ctl sched_yield clock_nanosleep; do printf 'syscalls:sys_enter_%s,' $s; done)
+          sudo perf stat -e "${t%,}" -p $pid -- sleep 4 2>&1 | grep -E 'sys_enter|elapsed'
+          wait $load; cat /w/load
+          echo "== threads"; perf report -i /w/p --stdio --no-children -g none -s comm 2>/dev/null | grep -v '^#' | grep . | head -12
+          echo "== by library"; perf report -i /w/p --stdio --no-children -g none -s dso 2>/dev/null | grep -v '^#' | grep . | head -8
+          echo "== by function"; perf report -i /w/p --stdio --no-children -g none -s symbol 2>/dev/null | grep -v '^#' | grep . | cut -c1-170 | head -110
+          echo "== with callees"; perf report -i /w/p --stdio --children -g none -s symbol 2>/dev/null | grep -v '^#' | grep . | grep -E 'oreslang|java\.|sun\.|atto|JVM|Java_|Monitor|Unsafe' | sed -E 's/dev\.oreslang\.//g;s/java\.(lang|util|util\.concurrent|util\.concurrent\.atomic)\.//g' | tr -s ' ' | cut -c1-170 | head -330
+          echo "== callers"; perf report -i /w/p --stdio --no-children -g caller,0.5,callee --percent-limit 1.2 -s symbol -S '[k] finish_task_switch.isra.0,java_lang_Throwable::fill_in_stack_trace(Handle, methodHandle const&, JavaThread*),ObjectMonitor::try_spin(JavaThread*) [clone .part.0]' 2>/dev/null | grep -v '^#' | grep . | cut -c1-150 | head -150
+          kill $pid; exit 0
