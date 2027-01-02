@@ -1,0 +1,33 @@
+name: compare
+on: push
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: ['0', '1']
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.cranelift
+          ref: 21d0ca0dd30ca64ce1726ee58a82aebfc5fd8289
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.llvm
+          ref: dfa6ab1d93782c4be39e7c92a7fb91aef0a0dca0
+          path: native
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 21d0ca0dd30ca64ce1726ee58a82aebfc5fd8289
+          test "$(git -C native rev-parse HEAD)" = dfa6ab1d93782c4be39e7c92a7fb91aef0a0dca0
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld libsqlite3-dev
+          export CC=clang CXX=clang++ CLANG=clang
+          cargo build --locked --bin orescranelift
+          node native/tests/general_actor_compare_v1.mjs --compiler "$PWD/target/debug/orescranelift" --emit emit-hosted-nominal-object-v1 --sanitize ${{ matrix.sanitize }}
