@@ -1,0 +1,31 @@
+name: carrier atto net proxy early answer fix
+on: push
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [native, probe, suite]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with: { dotnet-version: 10.0.x }
+      - run: |
+          sudo mkdir -p /w && sudo chown "$USER" /w && cd /w && git init -q n && cd n
+          git fetch -q --depth 1 https://github.com/atto-lang/atto-source.net.git 6055b574ba0e6d4c2cebda66c4e0737ce39e1db5 && git checkout -q --detach FETCH_HEAD
+          case ${{ matrix.part }} in
+            native)
+              sudo apt-get update -qq && sudo apt-get install -y -qq clang
+              dotnet publish verification/Ores.Net.HttpProbe -c Release -r linux-x64 -p:PublishAot=true -o out | tail -2
+              pass=0; fail=0; end=$((SECONDS + 300))
+              while ((SECONDS < end && pass + fail < 20)); do
+                if timeout 120 out/Ores.Net.HttpProbe proxy >/tmp/log 2>&1; then pass=$((pass + 1)); else fail=$((fail + 1)); grep -m1 'probe failed' /tmp/log || tail -3 /tmp/log; fi
+              done
+              echo "RESULT fixed pass=$pass fail=$fail"
+              out/Ores.Net.HttpProbe && ((fail == 0)) ;;
+            probe) dotnet run -c Release --project verification/Ores.Net.HttpProbe ;;
+            suite) dotnet run -c Release --project verification/Ores.Net.Tests ;;
+          esac
