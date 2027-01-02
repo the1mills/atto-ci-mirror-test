@@ -1,0 +1,31 @@
+name: native-tests mutants
+on: {push: {branches: ['**']}}
+permissions: {contents: read}
+jobs:
+  mutant:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy: {fail-fast: false, matrix: {mutant: [none, sticky-status, comment-gap, double-bang, minus-one-faults]}}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {path: carrier, persist-credentials: false}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {repository: atto-lang/atto-source.forge, ref: 63ef5fdb9e425968821706d9d78081bda70e29c1, path: forge, fetch-depth: 0, persist-credentials: false}
+      - name: Build
+        working-directory: forge
+        run: |
+          test "$(git rev-parse HEAD^{tree})" = 23414fbaff2c17857599a050651e73c7a2a4f368
+          git show 086c454dcc573dfa7a6c73de7e20a6e180ddb715:verification/native_call_executable.py > verification/native_call_main.py
+          python3 ../carrier/mutate.py ${{ matrix.mutant }}
+          git diff
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build --target oresforge --parallel 4
+      - name: Run main's tests and the new tests
+        working-directory: forge
+        run: |
+          set +e
+          python3 verification/native_call_main.py --compiler build/oresforge; old=$?
+          python3 verification/native_call_executable.py --compiler build/oresforge; new=$?
+          echo "MUTANT ${{ matrix.mutant }} main=$old new=$new"
+          want=1; [ "${{ matrix.mutant }}" = none ] && want=0
+          [ $old = 0 ] && [ $new = $want ]

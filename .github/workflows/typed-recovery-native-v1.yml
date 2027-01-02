@@ -1,0 +1,56 @@
+name: native-tests typed-recovery-native-v1
+'on':
+  push:
+    branches:
+    - '**'
+permissions:
+  contents: read
+jobs:
+  guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: 63ef5fdb9e425968821706d9d78081bda70e29c1
+        persist-credentials: false
+        repository: atto-lang/atto-source.forge
+    - name: Build actual Forge and execute shared native guests
+      env:
+        EXPECTED_HEAD: 63ef5fdb9e425968821706d9d78081bda70e29c1
+        GIT_TERMINAL_PROMPT: '0'
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        git log -1 --format=''SOURCE_HEAD_TREE %H %T''
+
+        test "$(git hash-object compiler/typed_recovery_native_v1.hpp)" = 2d320d9ab706f30b6c7e40b530bf98caf780d419
+
+        test "$(git hash-object verification/typed_recovery_native_v1.sh)" = 368bf5790c47830b9604dd1857388148d27491f1
+
+        test "$(git hash-object verification/check_typed_recovery_native_v1.py)" = 3c30e3ff0785aec4a6c0c45698d53d27ad081ed1
+
+        cmake -S . -B "$RUNNER_TEMP/build" -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
+
+        cmake --build "$RUNNER_TEMP/build" --target oresforge --parallel 2
+
+        git init -q "$RUNNER_TEMP/corpus"
+
+        git -C "$RUNNER_TEMP/corpus" -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-platform-conformance.git 9b092f4281961405e9e1a872f73b35101ca471c8
+
+        git -C "$RUNNER_TEMP/corpus" checkout -q --detach FETCH_HEAD
+
+        bash verification/typed_recovery_native_v1.sh "$RUNNER_TEMP/build/oresforge" "$RUNNER_TEMP/corpus/fixtures/nested-typed-recovery/v3" | tee "$RUNNER_TEMP/guest.log"
+
+        grep -Fx ''FORGE_SHARED_RECOVERY_NATIVE_PASS calls=60 invalid=11'' "$RUNNER_TEMP/guest.log"
+
+        grep -Fx ''FORGE_DYNAMIC_RECOVERY_PASS calls=85683 inner_ok=38811,8034,3243,105 inner_caught=27720,5460,2310,0'' "$RUNNER_TEMP/guest.log"
+
+        python3 verification/native_call_executable.py --compiler "$RUNNER_TEMP/build/oresforge"
+
+        test -z "$(git status --porcelain --untracked-files=all)"
+
+        git log -1 --format=''EXECUTED_SOURCE_HEAD_TREE %H %T''
+
+        '
