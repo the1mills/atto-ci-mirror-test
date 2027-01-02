@@ -1,9 +1,9 @@
 ---
-name: atto-source.java recorded hashes ae09e658d8
+name: atto-source.java recorded hashes 849bfae11d
 'on':
   push:
     branches:
-    - ci/atto-source.java-ae09e65-records
+    - ci/atto-source.java-849bfae-records
 permissions:
   contents: read
 jobs:
@@ -13,16 +13,16 @@ jobs:
     steps:
     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       with:
-        ref: ae09e658d8a73fa2b1cd2196190a999ff3d60fd2
+        ref: 849bfae11db13d2eeb1003c0893fa218e8d72229
         persist-credentials: false
         repository: atto-lang/atto-source.java
     - name: Check the exact commit and tree
       run: |
-        test "$(git rev-parse HEAD)" = ae09e658d8a73fa2b1cd2196190a999ff3d60fd2
-        test "$(git rev-parse 'HEAD^{tree}')" = 803f6f89bb609e4fae1b0c355fb400cc7aecd8af
+        test "$(git rev-parse HEAD)" = 849bfae11db13d2eeb1003c0893fa218e8d72229
+        test "$(git rev-parse 'HEAD^{tree}')" = aabff4cfef2c70ec5aefcd634ed411447eccd33a
     - name: Verify source and check reference model
       env:
-        EXPECTED_HEAD: "ae09e658d8a73fa2b1cd2196190a999ff3d60fd2"
+        EXPECTED_HEAD: "849bfae11db13d2eeb1003c0893fa218e8d72229"
       run: |
         set -euo pipefail
         test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
@@ -39,25 +39,25 @@ jobs:
     steps:
     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       with:
-        ref: ae09e658d8a73fa2b1cd2196190a999ff3d60fd2
+        ref: 849bfae11db13d2eeb1003c0893fa218e8d72229
         persist-credentials: false
         repository: atto-lang/atto-source.java
     - name: Check the exact commit and tree
       run: |
-        test "$(git rev-parse HEAD)" = ae09e658d8a73fa2b1cd2196190a999ff3d60fd2
-        test "$(git rev-parse 'HEAD^{tree}')" = 803f6f89bb609e4fae1b0c355fb400cc7aecd8af
+        test "$(git rev-parse HEAD)" = 849bfae11db13d2eeb1003c0893fa218e8d72229
+        test "$(git rev-parse 'HEAD^{tree}')" = aabff4cfef2c70ec5aefcd634ed411447eccd33a
     - name: Install solver
       run: sudo apt-get update && sudo apt-get install -y z3
     - name: Check exact symbolic arithmetic and negative controls
       env:
-        EXPECTED_HEAD: "ae09e658d8a73fa2b1cd2196190a999ff3d60fd2"
+        EXPECTED_HEAD: "849bfae11db13d2eeb1003c0893fa218e8d72229"
       run: |
         set -euo pipefail
         test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
         test -z "$(git status --porcelain --untracked-files=all)"
         git log -1 --format='SOURCE_HEAD_TREE %H %T'
         case "$(git hash-object stdlib/testing.ores)" in
-          1cde3a197a4b441a26f4d97e238bbc23a2da1417|c4764469b0fb1c7999ed63d9976a5b94a01de5d6|330e462aeb9198cc50989d777ba4607d0dd8adac|7bda03de282ba8f0d06f4bac14076a6860e90bac) ;;
+          1cde3a197a4b441a26f4d97e238bbc23a2da1417|c4764469b0fb1c7999ed63d9976a5b94a01de5d6|330e462aeb9198cc50989d777ba4607d0dd8adac|d01574dec71205e60967018c42d0cb1b495b8ee3) ;;
           *) echo 'Review changed testing source assumptions'; exit 1 ;;
         esac
         test "$(git hash-object formal/TestingLcgSignedRemainder.smt2)" = 8bb6c329395e802bc86904fca168667e604a29d7
@@ -72,16 +72,16 @@ jobs:
     steps:
     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       with:
-        ref: ae09e658d8a73fa2b1cd2196190a999ff3d60fd2
+        ref: 849bfae11db13d2eeb1003c0893fa218e8d72229
         persist-credentials: false
         repository: atto-lang/atto-source.java
     - name: Check the exact commit and tree
       run: |
-        test "$(git rev-parse HEAD)" = ae09e658d8a73fa2b1cd2196190a999ff3d60fd2
-        test "$(git rev-parse 'HEAD^{tree}')" = 803f6f89bb609e4fae1b0c355fb400cc7aecd8af
+        test "$(git rev-parse HEAD)" = 849bfae11db13d2eeb1003c0893fa218e8d72229
+        test "$(git rev-parse 'HEAD^{tree}')" = aabff4cfef2c70ec5aefcd634ed411447eccd33a
     - name: Run proposed policy reference (not implementation)
       env:
-        EXPECTED_HEAD: "ae09e658d8a73fa2b1cd2196190a999ff3d60fd2"
+        EXPECTED_HEAD: "849bfae11db13d2eeb1003c0893fa218e8d72229"
       run: |
         set -euo pipefail
         test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
@@ -96,16 +96,16 @@ jobs:
     steps:
     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       with:
-        ref: ae09e658d8a73fa2b1cd2196190a999ff3d60fd2
+        ref: 849bfae11db13d2eeb1003c0893fa218e8d72229
         persist-credentials: false
         repository: atto-lang/atto-source.java
     - name: Check the exact commit and tree
       run: |
-        test "$(git rev-parse HEAD)" = ae09e658d8a73fa2b1cd2196190a999ff3d60fd2
-        test "$(git rev-parse 'HEAD^{tree}')" = 803f6f89bb609e4fae1b0c355fb400cc7aecd8af
+        test "$(git rev-parse HEAD)" = 849bfae11db13d2eeb1003c0893fa218e8d72229
+        test "$(git rev-parse 'HEAD^{tree}')" = aabff4cfef2c70ec5aefcd634ed411447eccd33a
     - name: Execute pinned proof and host oracle
       env:
-        EXPECTED_HEAD: "ae09e658d8a73fa2b1cd2196190a999ff3d60fd2"
+        EXPECTED_HEAD: "849bfae11db13d2eeb1003c0893fa218e8d72229"
       run: |
         set -euo pipefail
         test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
