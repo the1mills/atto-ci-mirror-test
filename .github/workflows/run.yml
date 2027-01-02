@@ -1,0 +1,51 @@
+name: atto-source.rs 2622 guest evidence
+on:
+  push:
+    branches:
+    - ci/atto-rs-2622-evidence-6a0db93
+permissions:
+  contents: read
+  actions: read
+jobs:
+  real-compiler:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        repository: atto-lang/atto-source.rs
+        ref: 6a0db93ca679cc7ee3b2dc59d40c15bcf8c3b019
+        persist-credentials: false
+    - run: test "$(git rev-parse HEAD)" = 6a0db93ca679cc7ee3b2dc59d40c15bcf8c3b019 && test "$(git rev-parse 'HEAD^{tree}')" = 7cce170c8273ec2f610b12197298e11e8bd3cd62
+    - name: Install pinned Rust toolchain and Wasm target
+      run: |
+        rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+        rustup component add clippy --toolchain 1.85.1
+        rustup default 1.85.1
+        rustc --version
+    - name: Build native attoc host
+      run: cargo build --locked --release --bin attoc
+    - name: Build actual Wasm compiler
+      run: |
+        cargo rustc --locked --release --lib --target wasm32-unknown-unknown --crate-type cdylib -- -C link-arg=--max-memory=67108864
+        sha256sum target/wasm32-unknown-unknown/release/atto_compiler.wasm
+    - name: Bind the exact GitHub Actions job ID and per-attempt challenge
+      env:
+        GH_TOKEN: "${{ github.token }}"
+      run: |
+        set -euo pipefail
+        jobs="$(gh api --hostname github.com -X GET "/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100")"
+        job_id="$(printf '%s' "$jobs" | jq -er --arg job "$GITHUB_JOB" --argjson attempt "$GITHUB_RUN_ATTEMPT" '[.jobs[] | select(.name == $job and .run_attempt == $attempt)] | if length == 1 then .[0].id else error("ambiguous run attempt/job") end')"
+        [[ "$job_id" =~ ^[1-9][0-9]*$ ]]
+        echo "ATTO_GUEST_JOB_ID=$job_id" >> "$GITHUB_ENV"
+        echo "ATTO_GUEST_NONCE=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
+    - name: Conformance - wasm32 compiler, guest execution, native-vs-wasm byte parity
+      env:
+        ATTOC: target/release/attoc
+        ATTO_EVIDENCE_DIR: dist/guest-evidence
+        ATTO_EVIDENCE_EXPECTED_HEAD: 6a0db93ca679cc7ee3b2dc59d40c15bcf8c3b019
+      run: node tests/conformance.mjs
+    - name: Independently recompile and execute guest evidence witness
+      env:
+        ATTO_EVIDENCE_EXPECTED_HEAD: 6a0db93ca679cc7ee3b2dc59d40c15bcf8c3b019
+      run: node tests/verify-guest-evidence.mjs dist/guest-evidence target/wasm32-unknown-unknown/release/atto_compiler.wasm
