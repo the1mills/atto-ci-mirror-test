@@ -1,9 +1,9 @@
 ---
-name: atto-source.java recorded hashes 506b9a2ac0
+name: atto-source.java recorded hashes b39a1e4042
 'on':
   push:
     branches:
-    - ci/atto-source.java-506b9a2-hashes
+    - ci/atto-source.java-b39a1e4-hashes
 permissions:
   contents: read
 jobs:
@@ -13,23 +13,23 @@ jobs:
     steps:
     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       with:
-        ref: 506b9a2ac04d17b98312a5c0d2a98646aa0a223e
+        ref: b39a1e40428d8ba6378f72c960d81ad0d97433a5
         persist-credentials: false
         repository: atto-lang/atto-source.java
     - name: Check the exact commit and tree
       run: |
-        test "$(git rev-parse HEAD)" = 506b9a2ac04d17b98312a5c0d2a98646aa0a223e
-        test "$(git rev-parse 'HEAD^{tree}')" = ee8692cc6ab1da0c1a19145937e863f3714a1014
+        test "$(git rev-parse HEAD)" = b39a1e40428d8ba6378f72c960d81ad0d97433a5
+        test "$(git rev-parse 'HEAD^{tree}')" = 452f9b1c89763c77f4261a206afdf9e8dd05d7c1
     - name: Execute reference and verify audited implementation blob
       env:
-        EXPECTED_HEAD: "506b9a2ac04d17b98312a5c0d2a98646aa0a223e"
+        EXPECTED_HEAD: "b39a1e40428d8ba6378f72c960d81ad0d97433a5"
       run: |
         set -euo pipefail
         test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
         test -z "$(git status --porcelain --untracked-files=all)"
         git log -1 --format='SOURCE_HEAD_TREE %H %T'
         test "$(git hash-object formal/IndexNarrowingReference.smt2)" = 3e92274e295b5cf90f34f73d83e4142928b1389d
-        test "$(git hash-object src/main/java/dev/oreslang/nodes/OresEvalRootNode.java)" = abe29b42f7e1aff3c5f0ec088b4cf712a6a42ec7
+        test "$(git hash-object src/main/java/dev/oreslang/nodes/OresEvalRootNode.java)" = 487539696bb1c5dac19f5a8f1eb4753461e9d95d
         sudo apt-get update -qq
         sudo apt-get install -y --no-install-recommends z3
         z3 --version
@@ -45,13 +45,13 @@ jobs:
     steps:
     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       with:
-        ref: 506b9a2ac04d17b98312a5c0d2a98646aa0a223e
+        ref: b39a1e40428d8ba6378f72c960d81ad0d97433a5
         persist-credentials: false
         repository: atto-lang/atto-source.java
     - name: Check the exact commit and tree
       run: |
-        test "$(git rev-parse HEAD)" = 506b9a2ac04d17b98312a5c0d2a98646aa0a223e
-        test "$(git rev-parse 'HEAD^{tree}')" = ee8692cc6ab1da0c1a19145937e863f3714a1014
+        test "$(git rev-parse HEAD)" = b39a1e40428d8ba6378f72c960d81ad0d97433a5
+        test "$(git rev-parse 'HEAD^{tree}')" = 452f9b1c89763c77f4261a206afdf9e8dd05d7c1
     - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
       with:
         version: '25.3'
@@ -59,7 +59,7 @@ jobs:
         distribution: graalvm
     - name: Compile and execute actual C guest artifacts
       env:
-        EXPECTED_HEAD: "506b9a2ac04d17b98312a5c0d2a98646aa0a223e"
+        EXPECTED_HEAD: "b39a1e40428d8ba6378f72c960d81ad0d97433a5"
       run: |
         set -euo pipefail
         test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
@@ -68,7 +68,7 @@ jobs:
         git log -1 --format='SOURCE_HEAD_TREE %H %T'
         test "$(git hash-object src/main/java/dev/oreslang/compiler/LinkedScalarGuestC.java)" = de0763d31e746aa93d548d2345c2d41c7fdbb7de
         test "$(git hash-object src/test/java/dev/oreslang/LinkedScalarGuestCTest.java)" = c16ada484433a2b945151f0960cffe663d4cc116
-        test "$(git hash-object src/main/java/dev/oreslang/types/TypeChecker.java)" = 7475fc570510e38ad719700778de1c2b45193d81
+        test "$(git hash-object src/main/java/dev/oreslang/types/TypeChecker.java)" = 8e11198d0b85a5788e7c830f380295e8203d25f8
         test "$(git hash-object src/test/java/dev/oreslang/LinkedScalarRuntimeInputTest.java)" = fd617050cbf0a01c681b8dd2727e7684b8bac868
         test "$(git hash-object src/main/java/dev/oreslang/compiler/LinkedScalarMir.java)" = d8481f724ab53e99e60af35984ad3e5f5d0d9144
         test "$(git hash-object src/test/java/dev/oreslang/compiler/LinkedScalarMirTest.java)" = c6429ad3fb79ebc8aad7636e2d3cd9195918162f
@@ -140,7 +140,7 @@ jobs:
     - name: Verify unchanged source
       if: always()
       env:
-        EXPECTED_HEAD: "506b9a2ac04d17b98312a5c0d2a98646aa0a223e"
+        EXPECTED_HEAD: "b39a1e40428d8ba6378f72c960d81ad0d97433a5"
       run: |
         set -euo pipefail
         test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
@@ -153,23 +153,23 @@ jobs:
     steps:
     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       with:
-        ref: 506b9a2ac04d17b98312a5c0d2a98646aa0a223e
+        ref: b39a1e40428d8ba6378f72c960d81ad0d97433a5
         persist-credentials: false
         repository: atto-lang/atto-source.java
     - name: Check the exact commit and tree
       run: |
-        test "$(git rev-parse HEAD)" = 506b9a2ac04d17b98312a5c0d2a98646aa0a223e
-        test "$(git rev-parse 'HEAD^{tree}')" = ee8692cc6ab1da0c1a19145937e863f3714a1014
+        test "$(git rev-parse HEAD)" = b39a1e40428d8ba6378f72c960d81ad0d97433a5
+        test "$(git rev-parse 'HEAD^{tree}')" = 452f9b1c89763c77f4261a206afdf9e8dd05d7c1
     - name: Verify source and check reference model
       env:
-        EXPECTED_HEAD: "506b9a2ac04d17b98312a5c0d2a98646aa0a223e"
+        EXPECTED_HEAD: "b39a1e40428d8ba6378f72c960d81ad0d97433a5"
       run: |
         set -euo pipefail
         test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
         test -z "$(git status --porcelain --untracked-files=all)"
         git log -1 --format='SOURCE_HEAD_TREE %H %T'
         test "$(git hash-object formal/LoopLowering551.smt2)" = 61e3aa1b5747768908508297d3121c3acd85fde7
-        test "$(git hash-object src/main/java/dev/oreslang/parser/Parser.java)" = 242a1e8d3349954c4b4e96b90f19aaf707da747d
+        test "$(git hash-object src/main/java/dev/oreslang/parser/Parser.java)" = 00c7d8270aa91126f3454b362091601d0468f06e
         sudo apt-get update -qq
         sudo apt-get install -y --no-install-recommends z3
         z3 --version
@@ -184,23 +184,23 @@ jobs:
     steps:
     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       with:
-        ref: 506b9a2ac04d17b98312a5c0d2a98646aa0a223e
+        ref: b39a1e40428d8ba6378f72c960d81ad0d97433a5
         persist-credentials: false
         repository: atto-lang/atto-source.java
     - name: Check the exact commit and tree
       run: |
-        test "$(git rev-parse HEAD)" = 506b9a2ac04d17b98312a5c0d2a98646aa0a223e
-        test "$(git rev-parse 'HEAD^{tree}')" = ee8692cc6ab1da0c1a19145937e863f3714a1014
+        test "$(git rev-parse HEAD)" = b39a1e40428d8ba6378f72c960d81ad0d97433a5
+        test "$(git rev-parse 'HEAD^{tree}')" = 452f9b1c89763c77f4261a206afdf9e8dd05d7c1
     - name: Exact reference model and transcript
       env:
-        EXPECTED_HEAD: "506b9a2ac04d17b98312a5c0d2a98646aa0a223e"
+        EXPECTED_HEAD: "b39a1e40428d8ba6378f72c960d81ad0d97433a5"
       run: |
         set -euo pipefail
         test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
         test -z "$(git status --porcelain --untracked-files=all)"
         git log -1 --format='SOURCE_HEAD_TREE %H %T'
         test "$(git hash-object formal/NamespaceBoundary507Linear.smt2)" = e6653f12c30182bab988299f50d89f0694e55b27
-        test "$(git hash-object src/main/java/dev/oreslang/parser/Parser.java)" = 242a1e8d3349954c4b4e96b90f19aaf707da747d
+        test "$(git hash-object src/main/java/dev/oreslang/parser/Parser.java)" = 00c7d8270aa91126f3454b362091601d0468f06e
         sudo apt-get update -qq
         sudo apt-get install -y --no-install-recommends z3
         z3 --version
@@ -214,16 +214,16 @@ jobs:
     steps:
     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       with:
-        ref: 506b9a2ac04d17b98312a5c0d2a98646aa0a223e
+        ref: b39a1e40428d8ba6378f72c960d81ad0d97433a5
         persist-credentials: false
         repository: atto-lang/atto-source.java
     - name: Check the exact commit and tree
       run: |
-        test "$(git rev-parse HEAD)" = 506b9a2ac04d17b98312a5c0d2a98646aa0a223e
-        test "$(git rev-parse 'HEAD^{tree}')" = ee8692cc6ab1da0c1a19145937e863f3714a1014
+        test "$(git rev-parse HEAD)" = b39a1e40428d8ba6378f72c960d81ad0d97433a5
+        test "$(git rev-parse 'HEAD^{tree}')" = 452f9b1c89763c77f4261a206afdf9e8dd05d7c1
     - name: Verify immutable source and execute reference proof
       env:
-        EXPECTED_HEAD: "506b9a2ac04d17b98312a5c0d2a98646aa0a223e"
+        EXPECTED_HEAD: "b39a1e40428d8ba6378f72c960d81ad0d97433a5"
       run: |
         set -euo pipefail
         [[ "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ ]]
