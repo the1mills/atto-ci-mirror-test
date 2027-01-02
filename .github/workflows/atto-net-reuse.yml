@@ -1,0 +1,31 @@
+name: carrier atto net proxy reuse check
+on: push
+permissions:
+  contents: read
+jobs:
+  loop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: base, sha: daa83d87de6e9ed4b80b82731369a2463d4a25ed }
+          - { name: new, sha: 5ba49df46a026b1be20aaab3e3aac8188b762ccd }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with: { dotnet-version: 10.0.x }
+      - name: Build the native probe
+        run: |
+          sudo mkdir -p /w && sudo chown "$USER" /w && cd /w && git init -q n && cd n
+          git fetch -q --depth 1 https://github.com/atto-lang/atto-source.net.git ${{ matrix.sha }} && git checkout -q --detach FETCH_HEAD
+          sudo apt-get update -qq && sudo apt-get install -y -qq clang
+          dotnet publish verification/Ores.Net.HttpProbe -c Release -r linux-x64 -p:PublishAot=true -o out | tail -2
+      - name: Repeat the proxy checks
+        run: |
+          cd /w/n; lscpu | grep 'Model name'; pass=0; fail=0
+          end=$((SECONDS + 420))
+          while ((SECONDS < end && pass + fail < 60)); do
+            if timeout 120 out/Ores.Net.HttpProbe proxy >/tmp/log 2>&1; then pass=$((pass + 1)); else fail=$((fail + 1)); grep -m1 'probe failed' /tmp/log || tail -3 /tmp/log; fi
+          done
+          echo "RESULT ${{ matrix.name }} pass=$pass fail=$fail"
