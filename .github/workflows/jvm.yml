@@ -1,0 +1,95 @@
+name: carrier atto jvm proxy cost e77fc12 a9fb7f4
+on: push
+permissions:
+  contents: read
+env:
+  LAB_SHA: bd55ae14c92f6635fbf116cc91bd17889ae6b250
+  JAVA_NEW: e77fc12b22eb2e4d9a5c326cff77f7686658deae
+  GRAAL_NEW: a9fb7f4d08527b162d8b643cc94ba476e9faad7d
+  JAVA_BASE: 3c5bcb45b61efef3ff473e9a6d443981b553f7e1
+  GRAAL_BASE: 89a57de15ce24fd25ce24451f47532f4c0787b77
+  JAVA_MAIN: faae9ac86cd42db749aef36ac270f2a72ad51fb6
+  GRAAL_MAIN: eb276dc8dc44afeaa3dd87a07e48d53e9a50dd1e
+  REVERSE: 08c96ad4511c6780134873b706a6d841a27cf6ef
+  FORWARD: d8e1cb568e6c1bef2a43f0462856429cc32bcc85
+  PINGORA: ad6e3eafbbd0c0f8258b784a4337919144c34f9b
+  DEPLOY: c526a62418fe5d174b3a883e5290a3d2b9a66f78
+  GET: |
+    get() { git init -q "$2"; git -C "$2" fetch -q --depth 1 "https://github.com/$1.git" "$3"; git -C "$2" checkout -q --detach FETCH_HEAD; test "$(git -C "$2" rev-parse HEAD)" = "$3"; }
+    declare -A NEW=([java]=$JAVA_NEW [graal]=$GRAAL_NEW) BASE=([java]=$JAVA_BASE [graal]=$GRAAL_BASE)
+    sudo mkdir -p /w && sudo chown "$USER" /w && cd /w
+    get atto-lang/atto-platform-conformance conformance "$LAB_SHA"
+    get atto-poc/atto-reverse-proxy-demo.atto guests/reverse "$REVERSE"
+    get atto-poc/atto-forward-proxy-demo.atto guests/forward "$FORWARD"
+    get atto-poc/atto-pingora-clone.atto guests/pingora "$PINGORA"
+defaults: { run: { shell: bash } }
+jobs:
+  tests:
+    strategy: { fail-fast: false, matrix: { backend: [java, graal], part: [0, 1, 2, 3] } }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+        with: { java-version: '25', distribution: graalvm }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends z3
+      - name: Every test class of this part
+        run: |
+          eval "$GET"; get atto-lang/atto-source.${{ matrix.backend }} compiler "${NEW[${{ matrix.backend }}]}"; cd compiler
+          (cd src/test/java && find . -name '*Test.java' | sed 's|^./||' | sort | awk 'NR % 4 == ${{ matrix.part }}') > /w/part; wc -l < /w/part
+          mvn -B -ntp -Dores.runtime.carriers=native -Dsurefire.failIfNoSpecifiedTests=false -Dsurefire.includesFile=/w/part -Dmaven.test.failure.ignore=true test > /w/log 2>&1 || { tail -60 /w/log; exit 1; }
+          grep -E 'Tests run:.*[0-9]+$|BUILD' /w/log | tail -3
+          grep -lE '<(failure|error)[ >]' target/surefire-reports/TEST-*.xml | sed 's|.*/TEST-||;s|\.xml$||;s|.*\.||;s|\$.*||' | sort -u > /w/failed || true
+          echo "== failed classes"; cat /w/failed; grep -E '^\[ERROR\]' /w/log | head -60 || true
+      - name: The same classes on the unchanged code, and again on the new code
+        run: |
+          test -s /w/failed || exit 0
+          eval "$(echo "$GET" | sed '/atto-platform\|atto-poc/d')"; declare -A MAIN=([java]=$JAVA_MAIN [graal]=$GRAAL_MAIN); get atto-lang/atto-source.${{ matrix.backend }} main "${MAIN[${{ matrix.backend }}]}"
+          for v in main compiler; do (cd $v && mvn -B -ntp -Dores.runtime.carriers=native -Dsurefire.failIfNoSpecifiedTests=false "-Dtest=$(paste -sd, /w/failed)" -Dmaven.test.failure.ignore=true test > /w/log-$v 2>&1; echo "== $v"; grep -E 'Tests run:.*(FAIL|ERR)|Tests run:.*[0-9]+$|^\[ERROR\]   ' /w/log-$v | head -40 || true); done
+          for v in main compiler; do { grep -oE '^\[ERROR\] [A-Za-z0-9_.$]+ -- .*<<< (FAIL|ERR)' /w/log-$v || true; } | awk '{print $2}' | sort -u > /w/f-$v; done
+          echo "== fail on the new code only"; comm -13 /w/f-main /w/f-compiler | tee /w/only; test ! -s /w/only
+      - name: Repeat the turn and wakeup tests
+        if: ${{ matrix.part == 0 }}
+        run: |
+          cd /w/compiler; for i in $(seq 12); do mvn -o -q -B -Dores.runtime.carriers=native '-Dtest=ActorTaskFirstTurnTest,LocalityCarrierPoolTest,NioReadinessGroupTest,ActorTurnWatchdogTest' surefire:test >/w/r 2>&1 && echo "$i ok" || { echo "$i failed"; grep ERROR /w/r | head -8; bad=1; }; done; test -z "$bad"
+  proxies:
+    strategy: { fail-fast: false, matrix: { backend: [java, graal] } }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+        with: { java-version: '25', distribution: graalvm }
+      - name: Build
+        run: |
+          eval "$GET"; b=${{ matrix.backend }}; get atto-lang/atto-source.$b compiler "${NEW[$b]}"; get atto-lang/atto-deploy.rs deploy "$DEPLOY"
+          (cd deploy && cargo build --release --locked -p atto-deploy) & d=$!
+          (cd conformance/tools/proxy-lab && cargo build --release --locked)
+          conformance/tools/proxy-lab/build-atto.sh $b compiler guests out/$b; wait $d
+      - name: Wire checks
+        run: |
+          cd /w/conformance/tools/proxy-lab; bad=0
+          for k in reverse:18180 forward:18190 pingora:18185; do
+            echo "===== ${{ matrix.backend }} ${k%:*}"; target/release/proxy-lab wire "${k%:*}" --proxy "127.0.0.1:${k#*:}" -- "/w/out/${{ matrix.backend }}/${k%:*}" || bad=1
+          done; exit $bad
+      - name: Replace the worker under load
+        if: ${{ !cancelled() }}
+        run: cd /w && ATTO_DEPLOY=/w/deploy/target/release/atto-deploy conformance/tools/proxy-lab/upgrade-atto.sh ${{ matrix.backend }} compiler guests out/${{ matrix.backend }}
+  speed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+        with: { java-version: '25', distribution: graalvm }
+      - name: Build
+        run: |
+          eval "$GET"; mkdir one; for k in reverse forward pingora; do cp -R guests/$k one/$k; done
+          for b in java graal; do get atto-lang/atto-source.$b $b-new "${NEW[$b]}"; get atto-lang/atto-source.$b $b-base "${BASE[$b]}"; done
+          sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake nginx-light
+          for b in java graal; do for v in new base; do conformance/tools/proxy-lab/build-atto.sh $b $b-$v guests out/$b-$v >log-$b-$v 2>&1 & done; wait; done; tail -n 3 log-*
+          cd conformance/tools/proxy-lab && cargo build --release --locked && cargo build --release --locked --manifest-path reference-pingora/Cargo.toml
+          lscpu | grep -E 'Model name|^CPU\(s\)'
+      - name: Compare
+        run: |
+          cd /w/conformance/tools/proxy-lab; export SECS=4 ROUNDS=5
+          row() { printf '%s\t127.0.0.1:18180\t%s\t%s\n' "$1" "$2" "${3:-2}"; }
+          { row nginx-4 "./nginx.sh 4"; row real-pingora-4 "env THREADS=4 reference-pingora/target/release/reference-pingora"
+            for b in java graal; do for v in base new; do row "$b-$v" "/w/out/$b-$v/reverse" 10; done; done; } | ./compare.sh | tee -a "$GITHUB_STEP_SUMMARY"
