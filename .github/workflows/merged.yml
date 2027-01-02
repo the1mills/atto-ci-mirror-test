@@ -1,0 +1,23 @@
+name: native-tests merged
+on: {push: {branches: ['**']}}
+permissions: {contents: read}
+jobs:
+  merged:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy: {fail-fast: false, matrix: {compiler: [g++, clang++]}}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {repository: atto-lang/atto-source.forge, ref: 0fc835ee7390c873085f34defae6b6516ad7cd1b, fetch-depth: 0, persist-credentials: false}
+      - name: Merge both pull requests
+        run: |
+          git config user.name ci; git config user.email ci@example.invalid
+          git merge --no-edit 972272545cf15bb4c7bc4860598ff368798e4c6b
+          git merge --no-edit 63ef5fdb9e425968821706d9d78081bda70e29c1
+          echo "MERGED_TREE=$(git rev-parse HEAD^{tree})"
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_C_COMPILER=${{ matrix.compiler == 'clang++' && 'clang' || 'gcc' }} -DCMAKE_CXX_COMPILER=${{ matrix.compiler }}
+          cmake --build build --parallel 4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure -j 4
