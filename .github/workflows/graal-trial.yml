@@ -1,12 +1,12 @@
-name: atto-source.graal full suite, upgrade trial 6a94bfc441
+name: atto-source.graal full suite, upgrade trial fd11589362
 on:
   push:
-    branches: [ci/atto-source.graal-6a94bfc-trial]
+    branches: [ci/atto-source.graal-fd11589-trial]
 permissions:
   contents: read
 env:
-  SHA: 6a94bfc441201128c4f3e3e421665a9ee9d2c7e1
-  TREE: 82ac2a98e4fdfe182318b412f29771d44701b2de
+  SHA: fd11589362df164ffb4fdf0dacbbd42af4760d7b
+  TREE: ac1156c8fd2659b7802c231d2dd73651440c02c4
 jobs:
   suite:
     runs-on: ubuntu-latest
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: atto-lang/atto-source.graal
-          ref: 6a94bfc441201128c4f3e3e421665a9ee9d2c7e1
+          ref: fd11589362df164ffb4fdf0dacbbd42af4760d7b
           persist-credentials: false
       - name: Check the exact commit and tree
         run: |
@@ -51,7 +51,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: atto-lang/atto-source.graal
-          ref: 6a94bfc441201128c4f3e3e421665a9ee9d2c7e1
+          ref: fd11589362df164ffb4fdf0dacbbd42af4760d7b
           persist-credentials: false
       - uses: graalvm/setup-graalvm@v1
         with:
@@ -64,7 +64,7 @@ jobs:
           mvn -B -ntp -q test-compile
           for i in $(seq 12); do (while :; do :; done) & done
           for i in 1 2 3 4 5; do
-            mvn -B -ntp '-Dtest=SourceActorUpgradeTrialGuestTest,CompiledActorDeployTest,ProgramActorRestartTest' test | grep -E 'Tests run:.*(Time|Skipped: [0-9]+$)|ERROR.*(Test|close)'
+            mvn -B -ntp '-Dtest=SourceActorUpgradeTrialGuestTest,ActorWaitingHooksTest,CompiledActorDeployTest,ProgramActorRestartTest' test | grep -E 'Tests run:.*(Time|Skipped: [0-9]+$)|ERROR.*(Test|close)'
             test "${PIPESTATUS[0]}" = 0
           done
           kill $(jobs -p)
