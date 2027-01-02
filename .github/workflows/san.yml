@@ -1,0 +1,72 @@
+name: native-tests sanitizers
+'on':
+  push:
+    branches:
+    - '**'
+permissions:
+  contents: read
+jobs:
+  sanitizers-new:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: 63ef5fdb9e425968821706d9d78081bda70e29c1
+        persist-credentials: false
+        repository: atto-lang/atto-source.forge
+    - name: Verify exact source commit and Git tree
+      env:
+        EXPECTED_HEAD: 63ef5fdb9e425968821706d9d78081bda70e29c1
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        git diff --quiet --exit-code
+
+        echo "EXACT_SOURCE_COMMIT=$(git rev-parse HEAD)"
+
+        echo "EXACT_SOURCE_TREE=$(git rev-parse HEAD^{tree})"
+
+        '
+    - name: Configure ASan and UBSan
+      run: cmake -S . -B build-sanitized -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS="-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+    - name: Compile
+      run: cmake --build build-sanitized --parallel 2
+    - name: Execute sanitized regressions
+      env:
+        ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+        UBSAN_OPTIONS: halt_on_error=1
+      run: ctest --test-dir build-sanitized --output-on-failure
+  sanitizers-main:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: 086c454dcc573dfa7a6c73de7e20a6e180ddb715
+        persist-credentials: false
+        repository: atto-lang/atto-source.forge
+    - name: Verify exact source commit and Git tree
+      env:
+        EXPECTED_HEAD: 086c454dcc573dfa7a6c73de7e20a6e180ddb715
+      run: 'set -euo pipefail
+
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+
+        git diff --quiet --exit-code
+
+        echo "EXACT_SOURCE_COMMIT=$(git rev-parse HEAD)"
+
+        echo "EXACT_SOURCE_TREE=$(git rev-parse HEAD^{tree})"
+
+        '
+    - name: Configure ASan and UBSan
+      run: cmake -S . -B build-sanitized -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS="-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+    - name: Compile
+      run: cmake --build build-sanitized --parallel 2
+    - name: Execute sanitized regressions
+      env:
+        ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+        UBSAN_OPTIONS: halt_on_error=1
+      run: ctest --test-dir build-sanitized --output-on-failure
