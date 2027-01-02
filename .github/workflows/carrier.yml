@@ -1,4 +1,4 @@
-name: carrier atto-source.llvm full CTest suite, PR 2973 head and its base
+name: carrier atto-source.llvm full CTest suite, main after PR 2973 and before it
 on: [push]
 permissions:
   contents: read
@@ -12,8 +12,8 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
         side:
-          - { name: head, sha: c320364da9ee756b6c8dc027834775b291cecaf0, tree: 01f5bf6bc4b659817c9091d812d8e70988d497ba }
-          - { name: main, sha: 9c0a4744def97b5f503cb6018dbabdb4ad4d33ae, tree: 22d780f9424c673bd65f374b142d4799ae046133 }
+          - { name: head, sha: 5cd09ee503d251a8aa7808f61c355fdb9fc09878, tree: 23e4e4419c15cfa65fff10b9a83b7feb9c69f3fa }
+          - { name: main, sha: d44b0bc9204206e4b632c9fb33626251fab251c6, tree: 1eedbdad3498f83767b839d6d482d9cfa6208494 }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,7 +45,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: atto-lang/atto-platform-conformance
-          ref: 1a5dfcfd39acd8b4f8e1bdf789e333efec8769d8
+          ref: d0aae7c2d9245264738730b578eb057f4f9a036c
           path: shared-cases
           persist-credentials: false
       - name: Run the shared extension cases
