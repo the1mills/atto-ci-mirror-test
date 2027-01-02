@@ -1,0 +1,35 @@
+name: atto-source.net full suite 438891b (select arms)
+on:
+  push:
+    branches: ['ci/atto-source-net-438891b-select-arms']
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.net
+          ref: 438891b3b3ab4197d394c3684c2ab597b4b2cb02
+          persist-credentials: false
+      - name: Verify source revision
+        run: |
+          test "$(git rev-parse HEAD)" = 438891b3b3ab4197d394c3684c2ab597b4b2cb02
+          test "$(git rev-parse 'HEAD^{tree}')" = 7a3647b928d0048b38de71102bc9075662b1911c
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: '10.0.x'
+      - name: Full suite
+        run: dotnet run -c Release --project verification/Ores.Net.Tests
+      - name: Select arms corpus
+        if: matrix.os == 'ubuntu-24.04' && !cancelled()
+        run: bash scripts/test-select-arms-v1.sh
