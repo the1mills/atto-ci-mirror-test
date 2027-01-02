@@ -10,10 +10,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: atto-lang/atto-source.llvm
-          ref: 9658b7e560d6fc94e964d9627021d6066bbec412
+          ref: 0b84b526a491cc22c313f07817bbbb67a92ec6c7
           persist-credentials: false
       - name: Verify exact HEAD
-        run: test "$(git rev-parse HEAD)" = 9658b7e560d6fc94e964d9627021d6066bbec412
+        run: test "$(git rev-parse HEAD)" = 0b84b526a491cc22c313f07817bbbb67a92ec6c7
       - name: Check the files copied from the Cranelift compiler
         run: |
           python3 frontend/nominal_shared/tools/check_upstream_delta.py
@@ -37,10 +37,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.llvm
-          ref: 9658b7e560d6fc94e964d9627021d6066bbec412
+          ref: 0b84b526a491cc22c313f07817bbbb67a92ec6c7
           persist-credentials: false
       - name: Verify exact HEAD
-        run: test "$(git rev-parse HEAD)" = 9658b7e560d6fc94e964d9627021d6066bbec412
+        run: test "$(git rev-parse HEAD)" = 0b84b526a491cc22c313f07817bbbb67a92ec6c7
       - name: The stack limit with glibc and musl
         run: |
           set -euo pipefail
