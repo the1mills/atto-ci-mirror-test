@@ -1,0 +1,50 @@
+name: atto-runtime.wasm 1135
+"on":
+  push:
+    branches: ['ci/atto-wasm-1135-78e8620']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  head:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        repository: atto-lang/atto-runtime.wasm
+        ref: 78e86207dd900d7b97bb3168f724929d7ecf13fc
+        persist-credentials: false
+    - run: test "$(git rev-parse HEAD)" = 78e86207dd900d7b97bb3168f724929d7ecf13fc
+        && test "$(git rev-parse 'HEAD^{tree}')" = bd256526bf09ff45264fc298d051780b0e603582
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '22'
+    - run: sudo apt-get update && sudo apt-get install -y clang lld
+    - uses: "./.github/actions/attoxp-delivery-compiler"
+    - name: npm test
+      run: |-
+        npm test > /tmp/log 2>&1 && code=0 || code=$?
+        grep -E '^(✖|not ok)|test command failed|^(ℹ|#) (tests|pass|fail)' /tmp/log | tail -80
+        exit $code
+  main:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        repository: atto-lang/atto-runtime.wasm
+        ref: 38cc3b5b30f90dac7830c872cbf1a87600dd59c7
+        persist-credentials: false
+    - run: test "$(git rev-parse HEAD)" = 38cc3b5b30f90dac7830c872cbf1a87600dd59c7
+        && test "$(git rev-parse 'HEAD^{tree}')" = 8a9999e70d0262d41c0ec4135ae5659736c4f5e7
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '22'
+    - run: sudo apt-get update && sudo apt-get install -y clang lld
+    - uses: "./.github/actions/attoxp-delivery-compiler"
+    - name: npm test
+      run: |-
+        npm test > /tmp/log 2>&1 && code=0 || code=$?
+        grep -E '^(✖|not ok)|test command failed|^(ℹ|#) (tests|pass|fail)' /tmp/log | tail -80
+        exit $code
