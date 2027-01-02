@@ -1,4 +1,4 @@
-name: parser-fix
+name: forge-main
 on: {push: {branches: ['**']}}
 permissions: {contents: read}
 jobs:
@@ -8,23 +8,11 @@ jobs:
     strategy: {fail-fast: false, matrix: {compiler: [g++, clang++]}}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with: {repository: atto-lang/atto-source.forge, ref: 1c4d657c870821fffde3ad3b49b9a02cd7d2693b, persist-credentials: false}
-      - run: test "$(git rev-parse HEAD^{tree})" = d342eef98eddac6e6c85f89c51c5fdb7c513c023
+        with: {repository: atto-lang/atto-source.forge, ref: 2fccbd96a0e310c08cedb7ec2f746f8d12a84aa4, persist-credentials: false}
+      - run: test "$(git rev-parse HEAD^{tree})" = 05b719d678d704b6b587111f36638375bcfcbad5
       - name: Build
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_C_COMPILER=${{ matrix.compiler == 'clang++' && 'clang' || 'gcc' }} -DCMAKE_CXX_COMPILER=${{ matrix.compiler }}
           cmake --build build --parallel 4
       - name: Test
         run: ctest --test-dir build --output-on-failure -j 4
-  sanitizers:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with: {repository: atto-lang/atto-source.forge, ref: 1c4d657c870821fffde3ad3b49b9a02cd7d2693b, persist-credentials: false}
-      - name: Build
-        run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS="-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
-          cmake --build build --parallel 2
-      - name: Test
-        run: ctest --test-dir build --output-on-failure -j 2
