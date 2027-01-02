@@ -1,4 +1,4 @@
-name: carrier atto-source.llvm full CTest suite, main after PR 2889
+name: carrier atto-source.llvm full CTest suite, PR 2973 head and its base
 on: [push]
 permissions:
   contents: read
