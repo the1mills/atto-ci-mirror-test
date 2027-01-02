@@ -14,10 +14,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.llvm
-          ref: 0b84b526a491cc22c313f07817bbbb67a92ec6c7
+          ref: a9a0f8600ffd46ee8f7c8fd6ec8627c91f55355a
           persist-credentials: false
       - name: Verify exact HEAD
-        run: test "$(git rev-parse HEAD)" = 0b84b526a491cc22c313f07817bbbb67a92ec6c7
+        run: test "$(git rev-parse HEAD)" = a9a0f8600ffd46ee8f7c8fd6ec8627c91f55355a
       - name: Shared upgrade rules (atto-common-source main)
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
