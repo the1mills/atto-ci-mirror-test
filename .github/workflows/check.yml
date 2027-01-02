@@ -1,0 +1,16 @@
+name: carrier cranelift merged main a58b5a0
+on: push
+permissions:
+  contents: read
+jobs:
+  http:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.cranelift
+          ref: a58b5a0d0468170f9b5b40d6071d93658ad7a112
+          persist-credentials: false
+      - run: cargo test --locked --all-targets --no-run
+      - run: cargo test --locked http
