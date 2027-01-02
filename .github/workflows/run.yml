@@ -1,0 +1,179 @@
+name: atto-lang.github.io 493
+on:
+  push:
+    branches:
+    - ci/atto-site-493-af15e0b
+permissions:
+  contents: read
+jobs:
+  head:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        repository: atto-lang/atto-lang.github.io
+        ref: af15e0b89f8464bb5b68d6fae60d818b6f52407d
+        persist-credentials: false
+        fetch-depth: 2
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '22'
+    - name: Require exact source SHA and execute release-package tests
+      env:
+        EXPECTED_HEAD: af15e0b89f8464bb5b68d6fae60d818b6f52407d
+      run: |
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+        git rev-parse HEAD
+        git rev-parse HEAD^{tree}
+        export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
+        node --test .github/scripts/*.test.mjs
+        node --test play/architecture/tests/*.test.mjs
+        node play/architecture/scripts/verify.mjs
+        node play/architecture/scripts/smoke-node.mjs
+    - name: Check quiz questions, feedback and glossary coverage
+      env:
+        CARGO_TARGET_DIR: af15e0b89f8464bb5b68d6fae60d818b6f52407d/quiz-check
+      run: |
+        cargo test --locked --manifest-path .github/scripts/quiz-proof/Cargo.toml
+        cargo run --locked --manifest-path .github/scripts/quiz-proof/Cargo.toml
+    - name: Run real Wasm and Chromium tests
+      run: |
+        export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
+        npm --prefix play test
+        npm --prefix play run test:browser
+        npm --prefix play run test:e2e
+        npm --prefix play run test:project
+    - name: Validate the eleven-paper publication source
+      run: node scripts/check-whitepapers.mjs
+    - name: Build reviewed documentation with GitHub Pages Jekyll
+      uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697
+      with:
+        source: "./"
+        destination: "./_whitepapers-build"
+    - name: Validate rendered documentation before publication
+      env:
+        ATTO_RENDERED_SITE_ROOT: _whitepapers-build
+      run: node scripts/check-whitepapers-build.mjs
+    - name: Stage allowlisted production assets and rerun Chromium
+      env:
+        SOURCE_COMMIT: af15e0b89f8464bb5b68d6fae60d818b6f52407d
+        APPROVED_COMPILER_SHA256: ''
+        ATTO_RENDERED_SITE_ROOT: _whitepapers-build
+      run: |
+        export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
+        node --test .github/scripts/public-page-coverage.test.mjs
+        node .github/scripts/package-playground.mjs
+        ATTO_STATIC_ROOT="$PWD/_site/play" npm --prefix play run test:e2e
+        ATTO_STATIC_ROOT="$PWD/_site/play" npm --prefix play run test:project
+        ATTO_QUIZ_STATIC_ROOT="$PWD/_site" node --test .github/scripts/quiz-browser.test.mjs
+        cmp play/public/atto_compiler.wasm _site/play/public/atto_compiler.wasm
+        test -s _site/whitepapers/index.html
+        test -s _site/whitepapers/11-async-programming-and-structured-concurrency.html
+        test -s _site/whitepapers/assets/11-structured-concurrency.svg
+        test -s _site/whitepapers/71-actor-boundary-law.html
+        test -s _site/whitepapers/assets/71-actor-boundary-law.svg
+        test -s _site/whitepapers/assets/71-invalidation-boundaries.svg
+        grep -q 'The Actor Boundary Law: Isolation as the Build System' _site/whitepapers/71-actor-boundary-law.html
+        test -s _site/index.html
+        test -s _site/atto-the-pl/index.html
+        test -s _site/assets/site.css
+        grep -q 'Open the playground' _site/index.html
+        test -s _site/release-manifest.json
+        node .github/scripts/verify-staged-release.mjs
+  merge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        repository: atto-lang/atto-lang.github.io
+        ref: 9167b5e60507f6f5ffec0a9ebf104aed85ca8f95
+        persist-credentials: false
+        fetch-depth: 2
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '22'
+    - name: Require exact source SHA and execute release-package tests
+      env:
+        EXPECTED_HEAD: 9167b5e60507f6f5ffec0a9ebf104aed85ca8f95
+      run: |
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+        git rev-parse HEAD
+        git rev-parse HEAD^{tree}
+        export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
+        node --test .github/scripts/*.test.mjs
+        node --test play/architecture/tests/*.test.mjs
+        node play/architecture/scripts/verify.mjs
+        node play/architecture/scripts/smoke-node.mjs
+    - name: Check quiz questions, feedback and glossary coverage
+      env:
+        CARGO_TARGET_DIR: 9167b5e60507f6f5ffec0a9ebf104aed85ca8f95/quiz-check
+      run: |
+        cargo test --locked --manifest-path .github/scripts/quiz-proof/Cargo.toml
+        cargo run --locked --manifest-path .github/scripts/quiz-proof/Cargo.toml
+    - name: Run real Wasm and Chromium tests
+      run: |
+        export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
+        npm --prefix play test
+        npm --prefix play run test:browser
+        npm --prefix play run test:e2e
+        npm --prefix play run test:project
+    - name: Validate the eleven-paper publication source
+      run: node scripts/check-whitepapers.mjs
+    - name: Build reviewed documentation with GitHub Pages Jekyll
+      uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697
+      with:
+        source: "./"
+        destination: "./_whitepapers-build"
+    - name: Validate rendered documentation before publication
+      env:
+        ATTO_RENDERED_SITE_ROOT: _whitepapers-build
+      run: node scripts/check-whitepapers-build.mjs
+    - name: Stage allowlisted production assets and rerun Chromium
+      env:
+        SOURCE_COMMIT: 9167b5e60507f6f5ffec0a9ebf104aed85ca8f95
+        APPROVED_COMPILER_SHA256: ''
+        ATTO_RENDERED_SITE_ROOT: _whitepapers-build
+      run: |
+        export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
+        node --test .github/scripts/public-page-coverage.test.mjs
+        node .github/scripts/package-playground.mjs
+        ATTO_STATIC_ROOT="$PWD/_site/play" npm --prefix play run test:e2e
+        ATTO_STATIC_ROOT="$PWD/_site/play" npm --prefix play run test:project
+        ATTO_QUIZ_STATIC_ROOT="$PWD/_site" node --test .github/scripts/quiz-browser.test.mjs
+        cmp play/public/atto_compiler.wasm _site/play/public/atto_compiler.wasm
+        test -s _site/whitepapers/index.html
+        test -s _site/whitepapers/11-async-programming-and-structured-concurrency.html
+        test -s _site/whitepapers/assets/11-structured-concurrency.svg
+        test -s _site/whitepapers/71-actor-boundary-law.html
+        test -s _site/whitepapers/assets/71-actor-boundary-law.svg
+        test -s _site/whitepapers/assets/71-invalidation-boundaries.svg
+        grep -q 'The Actor Boundary Law: Isolation as the Build System' _site/whitepapers/71-actor-boundary-law.html
+        test -s _site/index.html
+        test -s _site/atto-the-pl/index.html
+        test -s _site/assets/site.css
+        grep -q 'Open the playground' _site/index.html
+        test -s _site/release-manifest.json
+        node .github/scripts/verify-staged-release.mjs
+  cross-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        repository: atto-lang/atto-lang.github.io
+        ref: af15e0b89f8464bb5b68d6fae60d818b6f52407d
+        persist-credentials: false
+        fetch-depth: 2
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '22'
+    - name: Install the pinned Playwright and its browsers
+      working-directory: tests/e2e-playwright
+      run: |
+        npm ci
+        npx playwright install --with-deps chromium firefox webkit
+    - name: Test the published pages in Chromium, Firefox and WebKit
+      working-directory: tests/e2e-playwright
+      run: npm test
