@@ -1,33 +1,222 @@
-name: Select arms guards on the Linux compilers
+name: Select arms guards on every compiler
 on:
   push:
-    branches: ['ci/atto-select-arms-guards-20270101']
+    branches: ['ci/atto-select-arms-guards-all-20270101']
 permissions:
   contents: read
 jobs:
+  c:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.c
+          ref: 94692ac3c2764221703f2743a3dbe86aab499ecc
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 94692ac3c2764221703f2743a3dbe86aab499ecc
+          cargo build --locked
+          node tests/select_arms_v1/check-corpus.mjs bash tests/select_arms_v1/run.sh
   mini:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.mini
-          ref: 33ee7a650fd98bbf542e3d212e188a182b91a988
+          ref: 3548af1d5f8dc841a2daf25ecbb06c71545849c7
           persist-credentials: false
       - run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 33ee7a650fd98bbf542e3d212e188a182b91a988
-          cargo build --release --locked && node tests/select_arms_v1/check-corpus.mjs bash tests/select_arms_v1/run.sh
+          test "$(git rev-parse HEAD)" = 3548af1d5f8dc841a2daf25ecbb06c71545849c7
+          cargo build --release --locked
+          node tests/select_arms_v1/check-corpus.mjs bash tests/select_arms_v1/run.sh
+  cranelift:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.cranelift
+          ref: 50166e04e24c49adb7300e8aae1a078a7e83afd3
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 50166e04e24c49adb7300e8aae1a078a7e83afd3
+          cargo test --locked --test select_arms_v1
+  rs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.rs
+          ref: 828c74f913e610d21a7acd0dd36565deb2f528c9
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 828c74f913e610d21a7acd0dd36565deb2f528c9
+          cargo test --locked --test select_arms_v1
   rust:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.rust
-          ref: 110ee1efa980e14f81e230b2e41f8ba0d74e37fe
+          ref: 0db7dd49f929115e2cd0bacbedd4722b1575c825
           persist-credentials: false
       - run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 110ee1efa980e14f81e230b2e41f8ba0d74e37fe
+          test "$(git rev-parse HEAD)" = 0db7dd49f929115e2cd0bacbedd4722b1575c825
           cargo test --locked --test select_arms_v1
+  llvm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.llvm
+          ref: f8399b964c03b10cc462c8d6f654c135179b977d
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = f8399b964c03b10cc462c8d6f654c135179b977d
+          cargo build --locked
+          node tests/select_arms_v1/check-corpus.mjs bash tests/select_arms_v1/run.sh
+  llvm-cpp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.llvm
+          ref: f8399b964c03b10cc462c8d6f654c135179b977d
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = f8399b964c03b10cc462c8d6f654c135179b977d
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends llvm-18-dev clang-18 libzstd-dev zlib1g-dev
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DLLVM_DIR=/usr/lib/llvm-18/lib/cmake/llvm
+          cmake --build build --target oreslang-llvmc -j4
+          COMPILER=cpp CLANG=clang-18 node tests/select_arms_v1/check-corpus.mjs bash tests/select_arms_v1/run.sh
+  forge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.forge
+          ref: b0c5a2954cccc82d84f93100baab434027797291
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = b0c5a2954cccc82d84f93100baab434027797291
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+          cmake --build build --target oresforge -j4
+          node tests/select_arms_v1/check-corpus.mjs build/oresforge --select-arms-v1 run
+  java:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.java
+          ref: 51c080e807b112562de8c6cdf26fd778ebedb40a
+          persist-credentials: false
+      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+        with:
+          version: '25.3'
+          java-version: '25'
+          distribution: 'graalvm'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 51c080e807b112562de8c6cdf26fd778ebedb40a
+          mvn -B -ntp -Dtest=SelectArmsV1Test,MainlineSelectArrowBoundaryTest test
+  graal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.graal
+          ref: edf8d2c709cf4ed997b036cbecb0dc839bef3055
+          persist-credentials: false
+      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+        with:
+          version: '25.3'
+          java-version: '25'
+          distribution: 'graalvm'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = edf8d2c709cf4ed997b036cbecb0dc839bef3055
+          mvn -B -ntp -Dtest=SelectArmsV1Test,MainlineSelectArrowBoundaryTest test
+  js:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.js
+          ref: adf0b2a2bc273f263735004cb23df393efbb0db2
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = adf0b2a2bc273f263735004cb23df393efbb0db2
+          node --test tests/select-arms-v1.test.mjs
+  net:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.net
+          ref: 4d652c6a5144d3d50ca85b8da54922c6e384b422
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: '10.0.x'
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 4d652c6a5144d3d50ca85b8da54922c6e384b422
+          bash scripts/test-select-arms-v1.sh
