@@ -10,14 +10,14 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.cranelift
-          ref: 21d0ca0dd30ca64ce1726ee58a82aebfc5fd8289
+          ref: f6a93185ede74cd634418c855b18f800447eae70
           persist-credentials: false
       - name: Verify exact HEAD
-        run: test "$(git rev-parse HEAD)" = 21d0ca0dd30ca64ce1726ee58a82aebfc5fd8289
+        run: test "$(git rev-parse HEAD)" = f6a93185ede74cd634418c855b18f800447eae70
       - name: Run emitted guests against the pinned native record and array runtime
         env:
           # A commit of atto-source.llvm main. Compiled code calls its array views, error and loop round functions.
-          RUNTIME_COMMIT: 04ec7d85514f9d7cffc09c35f24886f1a54be0ff
+          RUNTIME_COMMIT: b08bfb129985c045254b28ff07a7020a57ec2c25
         run: |
           set -euo pipefail
           git init -q "$RUNNER_TEMP/native"
@@ -35,16 +35,16 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.cranelift
-          ref: 21d0ca0dd30ca64ce1726ee58a82aebfc5fd8289
+          ref: f6a93185ede74cd634418c855b18f800447eae70
           persist-credentials: false
       - name: Verify exact HEAD
-        run: test "$(git rev-parse HEAD)" = 21d0ca0dd30ca64ce1726ee58a82aebfc5fd8289
+        run: test "$(git rev-parse HEAD)" = f6a93185ede74cd634418c855b18f800447eae70
       - name: Run the shared library's guest programs and compare with the recorded results
         env:
           # Commits of atto-common-source and atto-source.llvm. Move COMMON_COMMIT when
           # contracts/stdlib-guests-v1/results/cranelift.tsv is recorded again.
           COMMON_COMMIT: 967e030f37d881b569a9276b15203401e5cc9522
-          RUNTIME_COMMIT: 04ec7d85514f9d7cffc09c35f24886f1a54be0ff
+          RUNTIME_COMMIT: b08bfb129985c045254b28ff07a7020a57ec2c25
         run: |
           set -euo pipefail
           fetch() {
@@ -75,14 +75,14 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.cranelift
-          ref: 21d0ca0dd30ca64ce1726ee58a82aebfc5fd8289
+          ref: f6a93185ede74cd634418c855b18f800447eae70
           persist-credentials: false
       - name: Verify exact HEAD
-        run: test "$(git rev-parse HEAD)" = 21d0ca0dd30ca64ce1726ee58a82aebfc5fd8289
+        run: test "$(git rev-parse HEAD)" = f6a93185ede74cd634418c855b18f800447eae70
       - name: Run the programs with threads, tasks and isolated actors
         env:
           # A commit of atto-source.llvm, which holds the runtime.
-          RUNTIME_COMMIT: 04ec7d85514f9d7cffc09c35f24886f1a54be0ff
+          RUNTIME_COMMIT: b08bfb129985c045254b28ff07a7020a57ec2c25
           SANITIZE: ${{ matrix.sanitize }}
         run: |
           set -euo pipefail
@@ -94,7 +94,7 @@ jobs:
           sudo apt-get install -y -qq libsqlite3-dev
           cargo build --locked --bin attoc-cranelift
           ATTO_LLVM_ROOT="$RUNNER_TEMP/native" scripts/test-native-threads.sh target/debug/attoc-cranelift "$RUNNER_TEMP/threads"
-          ATTO_LLVM_ROOT="$RUNNER_TEMP/native" scripts/test-native-programs.sh target/debug/attoc-cranelift "$RUNNER_TEMP/programs" tasks-v1 actor-pools-v1 actor-tasks-v1 enum-actors-v1 protocol-actors-v1 task-scope-v1 expect-v1 unwrap-v1 if-forms-v1 files-v1
+          ATTO_LLVM_ROOT="$RUNNER_TEMP/native" scripts/test-native-programs.sh target/debug/attoc-cranelift "$RUNNER_TEMP/programs" tasks-v1 actor-pools-v1 actor-tasks-v1 enum-actors-v1 option-state-v1 protocol-actors-v1 task-scope-v1 expect-v1 unwrap-v1 if-forms-v1 files-v1 env-v1
   actors:
     strategy:
       fail-fast: false
@@ -106,14 +106,14 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.cranelift
-          ref: 21d0ca0dd30ca64ce1726ee58a82aebfc5fd8289
+          ref: f6a93185ede74cd634418c855b18f800447eae70
           persist-credentials: false
       - name: Verify exact HEAD
-        run: test "$(git rev-parse HEAD)" = 21d0ca0dd30ca64ce1726ee58a82aebfc5fd8289
+        run: test "$(git rev-parse HEAD)" = f6a93185ede74cd634418c855b18f800447eae70
       - name: Run the programs with general actors
         env:
           # A commit of atto-source.llvm, which holds the runtime.
-          RUNTIME_COMMIT: 04ec7d85514f9d7cffc09c35f24886f1a54be0ff
+          RUNTIME_COMMIT: b08bfb129985c045254b28ff07a7020a57ec2c25
         run: |
           set -euo pipefail
           git init -q "$RUNNER_TEMP/native"
@@ -135,14 +135,14 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.cranelift
-          ref: 21d0ca0dd30ca64ce1726ee58a82aebfc5fd8289
+          ref: f6a93185ede74cd634418c855b18f800447eae70
           persist-credentials: false
       - name: Verify exact HEAD
-        run: test "$(git rev-parse HEAD)" = 21d0ca0dd30ca64ce1726ee58a82aebfc5fd8289
+        run: test "$(git rev-parse HEAD)" = f6a93185ede74cd634418c855b18f800447eae70
       - name: Compare what ended actors release with the recorded results
         env:
           # A commit of atto-source.llvm, which holds the runtime, the test and the results.
-          RUNTIME_COMMIT: 04ec7d85514f9d7cffc09c35f24886f1a54be0ff
+          RUNTIME_COMMIT: b08bfb129985c045254b28ff07a7020a57ec2c25
         run: |
           set -euo pipefail
           git init -q "$RUNNER_TEMP/native"
@@ -168,14 +168,14 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.cranelift
-          ref: 21d0ca0dd30ca64ce1726ee58a82aebfc5fd8289
+          ref: f6a93185ede74cd634418c855b18f800447eae70
           persist-credentials: false
       - name: Verify exact HEAD
-        run: test "$(git rev-parse HEAD)" = 21d0ca0dd30ca64ce1726ee58a82aebfc5fd8289
-      - name: Run loops that make more text and objects than one call may hold
+        run: test "$(git rev-parse HEAD)" = f6a93185ede74cd634418c855b18f800447eae70
+      - name: Run loops that make more text, objects and actors than one call may hold
         env:
           # The test and the runtime are in atto-source.llvm.
-          RUNTIME_COMMIT: 04ec7d85514f9d7cffc09c35f24886f1a54be0ff
+          RUNTIME_COMMIT: b08bfb129985c045254b28ff07a7020a57ec2c25
           SANITIZE: ${{ matrix.sanitize }}
         run: |
           set -euo pipefail
@@ -187,6 +187,7 @@ jobs:
           sudo apt-get install -y -qq clang lld libsqlite3-dev
           cargo build --locked --bin orescranelift
           CC=clang CXX=clang++ CLANG=clang node "$RUNNER_TEMP/native/tests/loop_rounds_v1.mjs" --compiler "$PWD/target/debug/orescranelift" --emit emit-hosted-nominal-object-v1 --sanitize "$SANITIZE"
+          CC=clang CXX=clang++ CLANG=clang node "$RUNNER_TEMP/native/tests/general_actor_capacity_v1.mjs" --compiler "$PWD/target/debug/orescranelift" --emit emit-hosted-nominal-object-v1 --sanitize "$SANITIZE"
   live-upgrades:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -194,15 +195,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.cranelift
-          ref: 21d0ca0dd30ca64ce1726ee58a82aebfc5fd8289
+          ref: f6a93185ede74cd634418c855b18f800447eae70
           persist-credentials: false
       - name: Verify exact HEAD
-        run: test "$(git rev-parse HEAD)" = 21d0ca0dd30ca64ce1726ee58a82aebfc5fd8289
+        run: test "$(git rev-parse HEAD)" = f6a93185ede74cd634418c855b18f800447eae70
       - name: Replace the code of live actors, also with the atto-deploy command
         env:
           # Commits of atto-source.llvm, which holds the tests and the runtime, and of atto-deploy.rs.
-          RUNTIME_COMMIT: 04ec7d85514f9d7cffc09c35f24886f1a54be0ff
-          DEPLOY_COMMIT: 956821a4dd594d230001462f5848f9e359135c19
+          RUNTIME_COMMIT: b08bfb129985c045254b28ff07a7020a57ec2c25
+          DEPLOY_COMMIT: aa3af2cc7cab3902e10904391ce449fa404eb529
         run: |
           set -euo pipefail
           fetch() {
