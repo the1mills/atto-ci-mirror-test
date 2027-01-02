@@ -1,9 +1,9 @@
 ---
-name: atto-source.java recorded hashes f62e604a48
+name: atto-source.java recorded hashes ae09e658d8
 'on':
   push:
     branches:
-    - ci/atto-source.java-f62e604-records
+    - ci/atto-source.java-ae09e65-records
 permissions:
   contents: read
 jobs:
@@ -13,16 +13,16 @@ jobs:
     steps:
     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       with:
-        ref: f62e604a4843e4f080a72c4e03d8993bba229f37
+        ref: ae09e658d8a73fa2b1cd2196190a999ff3d60fd2
         persist-credentials: false
         repository: atto-lang/atto-source.java
     - name: Check the exact commit and tree
       run: |
-        test "$(git rev-parse HEAD)" = f62e604a4843e4f080a72c4e03d8993bba229f37
-        test "$(git rev-parse 'HEAD^{tree}')" = a42d234029f86250c26e774064caf542146471ae
+        test "$(git rev-parse HEAD)" = ae09e658d8a73fa2b1cd2196190a999ff3d60fd2
+        test "$(git rev-parse 'HEAD^{tree}')" = 803f6f89bb609e4fae1b0c355fb400cc7aecd8af
     - name: Verify source and check reference model
       env:
-        EXPECTED_HEAD: "f62e604a4843e4f080a72c4e03d8993bba229f37"
+        EXPECTED_HEAD: "ae09e658d8a73fa2b1cd2196190a999ff3d60fd2"
       run: |
         set -euo pipefail
         test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
@@ -39,18 +39,18 @@ jobs:
     steps:
     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       with:
-        ref: f62e604a4843e4f080a72c4e03d8993bba229f37
+        ref: ae09e658d8a73fa2b1cd2196190a999ff3d60fd2
         persist-credentials: false
         repository: atto-lang/atto-source.java
     - name: Check the exact commit and tree
       run: |
-        test "$(git rev-parse HEAD)" = f62e604a4843e4f080a72c4e03d8993bba229f37
-        test "$(git rev-parse 'HEAD^{tree}')" = a42d234029f86250c26e774064caf542146471ae
+        test "$(git rev-parse HEAD)" = ae09e658d8a73fa2b1cd2196190a999ff3d60fd2
+        test "$(git rev-parse 'HEAD^{tree}')" = 803f6f89bb609e4fae1b0c355fb400cc7aecd8af
     - name: Install solver
       run: sudo apt-get update && sudo apt-get install -y z3
     - name: Check exact symbolic arithmetic and negative controls
       env:
-        EXPECTED_HEAD: "f62e604a4843e4f080a72c4e03d8993bba229f37"
+        EXPECTED_HEAD: "ae09e658d8a73fa2b1cd2196190a999ff3d60fd2"
       run: |
         set -euo pipefail
         test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
@@ -60,9 +60,75 @@ jobs:
           1cde3a197a4b441a26f4d97e238bbc23a2da1417|c4764469b0fb1c7999ed63d9976a5b94a01de5d6|330e462aeb9198cc50989d777ba4607d0dd8adac|7bda03de282ba8f0d06f4bac14076a6860e90bac) ;;
           *) echo 'Review changed testing source assumptions'; exit 1 ;;
         esac
-        test "$(git hash-object formal/TestingLcgSignedRemainder.smt2)" = 95b4e912d1512a72a9701a2ebdf2a8a95846d433
+        test "$(git hash-object formal/TestingLcgSignedRemainder.smt2)" = 8bb6c329395e802bc86904fca168667e604a29d7
         z3 --version
         timeout 150s z3 -smt2 formal/TestingLcgSignedRemainder.smt2 | tee "$RUNNER_TEMP/lcg-proof.txt"
-        printf '%s\n' unsat unsat unsat unsat unsat unsat unsat sat sat > "$RUNNER_TEMP/lcg-expected.txt"
+        printf '%s\n' unsat unsat unsat unsat unsat unsat unsat unsat sat sat > "$RUNNER_TEMP/lcg-expected.txt"
         diff -u "$RUNNER_TEMP/lcg-expected.txt" "$RUNNER_TEMP/lcg-proof.txt"
         git diff --exit-code
+  shared-actor-authority-547-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: ae09e658d8a73fa2b1cd2196190a999ff3d60fd2
+        persist-credentials: false
+        repository: atto-lang/atto-source.java
+    - name: Check the exact commit and tree
+      run: |
+        test "$(git rev-parse HEAD)" = ae09e658d8a73fa2b1cd2196190a999ff3d60fd2
+        test "$(git rev-parse 'HEAD^{tree}')" = 803f6f89bb609e4fae1b0c355fb400cc7aecd8af
+    - name: Run proposed policy reference (not implementation)
+      env:
+        EXPECTED_HEAD: "ae09e658d8a73fa2b1cd2196190a999ff3d60fd2"
+      run: |
+        set -euo pipefail
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+        test "$(git hash-object formal/SharedActorAuthority547.mjs)" = 6f87873b27614fcc60a055a6ba58108d8fde7863
+        test "$(git hash-object src/main/java/dev/oreslang/runtime/OresMutex.java)" = f9a28b02f81814db6f397b305410424a4da9e676
+        test "$(node formal/SharedActorAuthority547.mjs)" = '{"cases":448,"allowed":40,"denied":408,"mutants":[20,4,4]}'
+        git diff --exit-code HEAD --
+        echo 'PROPOSED_AUTHORITY_REFERENCE_PASS; implementation_refinement=false'
+  verified-interval-multiplication-qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        ref: ae09e658d8a73fa2b1cd2196190a999ff3d60fd2
+        persist-credentials: false
+        repository: atto-lang/atto-source.java
+    - name: Check the exact commit and tree
+      run: |
+        test "$(git rev-parse HEAD)" = ae09e658d8a73fa2b1cd2196190a999ff3d60fd2
+        test "$(git rev-parse 'HEAD^{tree}')" = 803f6f89bb609e4fae1b0c355fb400cc7aecd8af
+    - name: Execute pinned proof and host oracle
+      env:
+        EXPECTED_HEAD: "ae09e658d8a73fa2b1cd2196190a999ff3d60fd2"
+      run: |
+        set -euo pipefail
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+        test -z "$(git status --porcelain --untracked-files=all)"
+        git log -1 --format='SOURCE_HEAD_TREE %H %T'
+        test "$(git hash-object formal/VerifiedIntervalMultiplication.smt2)" = 3c341dc64e942fb95f441824b1eccf7dbc430025
+        test "$(git hash-object formal/VerifiedIntervalMultiplicationOracle.java)" = 9ef0c0306b139c329db2a7b1ae4f60b050003e35
+        test "$(git hash-object src/main/java/dev/oreslang/types/EffectContracts.java)" = 7b03475c1f6e61bfb0c71bef64fdf0de12e60b24
+        export JAVA_HOME="${JAVA_HOME_21_X64:?JDK 21 required}"
+        export PATH="$JAVA_HOME/bin:$PATH"
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends z3
+        z3 --version
+        timeout 60s z3 -smt2 formal/VerifiedIntervalMultiplication.smt2 | tee "$RUNNER_TEMP/mul.smt"
+        printf '%s\n' unsat unsat sat sat sat sat | diff -u - "$RUNNER_TEMP/mul.smt"
+        mkdir -p "$RUNNER_TEMP/interval"
+        javac --release 21 -Xlint:all -Werror -d "$RUNNER_TEMP/interval" src/main/java/dev/oreslang/types/EffectContracts.java src/main/java/dev/oreslang/types/RefinementProofs.java formal/VerifiedIntervalMultiplicationOracle.java
+        for mode in default interpreter; do
+          args=()
+          if [[ "$mode" = interpreter ]]; then args=(-Xint); fi
+          java "${args[@]}" -cp "$RUNNER_TEMP/interval" dev.oreslang.types.VerifiedIntervalMultiplicationOracle | tee "$RUNNER_TEMP/mul-$mode.log"
+          grep -Fx 'INTERVAL_MULTIPLICATION_ORACLE_PASS pairs=23409 products=938961 safe=99 overflow=70' "$RUNNER_TEMP/mul-$mode.log"
+        done
+        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+        test -z "$(git status --porcelain --untracked-files=all)"
+        git log -1 --format='SOURCE_HEAD_TREE_AFTER %H %T'
