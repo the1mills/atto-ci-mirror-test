@@ -15,13 +15,13 @@ jobs:
     steps:
       - &checkout
         uses: actions/checkout@v4
-        with: { repository: atto-lang/atto-source.llvm, ref: 7b73e58b7a87a2d52fcc3ccd304386ba4165e48d, fetch-depth: 0, persist-credentials: false }
+        with: { repository: atto-lang/atto-source.llvm, ref: 8f224f38cef7eca7b85f3dae68882cc2976b0c22, fetch-depth: 0, persist-credentials: false }
       - &side
         name: Select the side
         run: |
           git config user.name ci && git config user.email ci@localhost
-          if [ "${{ matrix.side }}" = main ]; then git checkout -q --detach e8b8f54a3305a496fdd732f20607d5f4053ce6ad; else git merge -q --no-edit e8b8f54a3305a496fdd732f20607d5f4053ce6ad; fi
-          git log --oneline -1; git merge-base --is-ancestor e8b8f54a3305a496fdd732f20607d5f4053ce6ad HEAD
+          if [ "${{ matrix.side }}" = main ]; then git checkout -q --detach 6c7d1a54f3f47ed70f589bfe8ba5609b15cffc56; else git merge -q --no-edit 6c7d1a54f3f47ed70f589bfe8ba5609b15cffc56; fi
+          git log --oneline -1; git merge-base --is-ancestor 6c7d1a54f3f47ed70f589bfe8ba5609b15cffc56 HEAD
       - &tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq build-essential cmake ninja-build clang llvm-dev python3 z3
       - name: Test
