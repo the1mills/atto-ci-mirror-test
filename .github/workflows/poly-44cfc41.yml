@@ -1,9 +1,9 @@
-# Runs public atto-lang/atto-polyglot-actors@9e8cd305ee6c9af4ff1ecb7b1c50a5f4d06b3cae unchanged. Not a source of truth.
-name: poly 9e8cd30
+# Runs public atto-lang/atto-polyglot-actors@44cfc413caacee34fa409f1f1e0a164c367de1f3 unchanged. Not a source of truth.
+name: poly 44cfc41
 
 on:
   push:
-    branches: [ci/atto-polyglot-actors-9e8cd30]
+    branches: [ci/atto-polyglot-actors-44cfc41]
 permissions:
   contents: read
 
@@ -16,10 +16,10 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: atto-lang/atto-polyglot-actors
-          ref: 9e8cd305ee6c9af4ff1ecb7b1c50a5f4d06b3cae
+          ref: 44cfc413caacee34fa409f1f1e0a164c367de1f3
           persist-credentials: false
       - name: Exact source
-        run: test "$(git rev-parse HEAD)" = 9e8cd305ee6c9af4ff1ecb7b1c50a5f4d06b3cae
+        run: test "$(git rev-parse HEAD)" = 44cfc413caacee34fa409f1f1e0a164c367de1f3
       - name: C/C++ conformance (-Werror)
         run: make test
       - name: ASan + UBSan
@@ -41,10 +41,10 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: atto-lang/atto-polyglot-actors
-          ref: 9e8cd305ee6c9af4ff1ecb7b1c50a5f4d06b3cae
+          ref: 44cfc413caacee34fa409f1f1e0a164c367de1f3
           persist-credentials: false
       - name: Exact source
-        run: test "$(git rev-parse HEAD)" = 9e8cd305ee6c9af4ff1ecb7b1c50a5f4d06b3cae
+        run: test "$(git rev-parse HEAD)" = 44cfc413caacee34fa409f1f1e0a164c367de1f3
       - run: make test
       - run: make test-asan
       - run: cmake -S . -B build-cmake && cmake --build build-cmake && ctest --test-dir build-cmake --output-on-failure
@@ -62,10 +62,10 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: atto-lang/atto-polyglot-actors
-          ref: 9e8cd305ee6c9af4ff1ecb7b1c50a5f4d06b3cae
+          ref: 44cfc413caacee34fa409f1f1e0a164c367de1f3
           persist-credentials: false
       - name: Exact source
-        run: test "$(git rev-parse HEAD)" = 9e8cd305ee6c9af4ff1ecb7b1c50a5f4d06b3cae
+        run: test "$(git rev-parse HEAD)" = 44cfc413caacee34fa409f1f1e0a164c367de1f3
       - if: matrix.lang == 'python'
         uses: actions/setup-python@v5
         with: { python-version: '3.12' }
