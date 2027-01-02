@@ -1,0 +1,27 @@
+name: Reproduce the next Play compiler
+on:
+  push:
+    branches: [ci/play-compiler-154e8d3]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {repository: atto-lang/atto-source.rs, ref: 154e8d34507f44560a64294e1c8909f4e72bc536, path: rs, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {repository: atto-lang/atto-lang.github.io, ref: fb8c9118f209b9bf857830a1f363a4d9ed23e837, path: site, persist-credentials: false}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: {node-version: '22'}
+      - name: Build and print the SHA-256
+        run: |
+          set -euo pipefail
+          test "$(git -C rs rev-parse HEAD^{tree})" = ef0699d3988613775c3d67f00a605f6c745a9d84
+          rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+          cd rs; cargo +1.85.1 fetch --locked
+          CARGO_PROFILE_RELEASE_OPT_LEVEL=z cargo +1.85.1 rustc --locked --offline --release --lib --target wasm32-unknown-unknown -- -C link-arg=--max-memory=67108864
+          cd ..; npm ci --prefix site/.github/wasm-opt --ignore-scripts
+          node --stack-size=8000 site/.github/wasm-opt/node_modules/binaryen/bin/wasm-opt -Oz --enable-bulk-memory --enable-sign-ext --enable-mutable-globals --enable-nontrapping-float-to-int --enable-reference-types --enable-multivalue rs/target/wasm32-unknown-unknown/release/atto_compiler.wasm -o next.wasm
+          for f in rs/target/wasm32-unknown-unknown/release/atto_compiler.wasm next.wasm; do echo "::notice::$(wc -c < $f) $(sha256sum $f)"; done
