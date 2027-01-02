@@ -1,90 +1,68 @@
 ---
-name: atto-source.java recorded hashes c2fd8bf06d
+name: atto-source.java recorded hashes f62e604a48
 'on':
   push:
     branches:
-    - ci/atto-source.java-c2fd8bf-runtime
+    - ci/atto-source.java-f62e604-records
 permissions:
   contents: read
 jobs:
-  allocation-domain-authority-smt-prove:
+  deadline-retirement-reference-reference:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       with:
-        ref: c2fd8bf06d088f2dbbcfdf5c3330657fb46b1668
+        ref: f62e604a4843e4f080a72c4e03d8993bba229f37
         persist-credentials: false
         repository: atto-lang/atto-source.java
     - name: Check the exact commit and tree
       run: |
-        test "$(git rev-parse HEAD)" = c2fd8bf06d088f2dbbcfdf5c3330657fb46b1668
-        test "$(git rev-parse 'HEAD^{tree}')" = a4014eb8f6fb9798b357b441108f755da3dac2a4
-    - name: Verify exact source and prove authority separation
+        test "$(git rev-parse HEAD)" = f62e604a4843e4f080a72c4e03d8993bba229f37
+        test "$(git rev-parse 'HEAD^{tree}')" = a42d234029f86250c26e774064caf542146471ae
+    - name: Verify source and check reference model
       env:
-        EXPECTED_HEAD: "c2fd8bf06d088f2dbbcfdf5c3330657fb46b1668"
+        EXPECTED_HEAD: "f62e604a4843e4f080a72c4e03d8993bba229f37"
       run: |
         set -euo pipefail
         test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
         test -z "$(git status --porcelain --untracked-files=all)"
-        test "$(git hash-object formal/AllocationDomainAuthority.smt2)" = b2e160485d8b0a95158a1462096b7811a9d7ef69
-        sudo apt-get update -qq
-        sudo apt-get install -y --no-install-recommends z3
-        z3 --version
-        timeout 60s z3 -smt2 formal/AllocationDomainAuthority.smt2 | tee "$RUNNER_TEMP/allocation-authority.txt"
-        printf 'unsat\nunsat\nunsat\nunsat\nsat\nsat\n' > "$RUNNER_TEMP/allocation-authority-expected.txt"
-        diff -u "$RUNNER_TEMP/allocation-authority-expected.txt" "$RUNNER_TEMP/allocation-authority.txt"
+        git log -1 --format='SOURCE_HEAD_TREE %H %T'
+        test "$(git hash-object formal/DeadlineRetirementReference.mjs)" = bc7f789437dc8043018659eda18d6e42d45ed180
+        node --version
+        timeout 30 node formal/DeadlineRetirementReference.mjs | tee "$RUNNER_TEMP/deadline-reference.txt"
+        test "$(tail -n 1 "$RUNNER_TEMP/deadline-reference.txt")" = 'ATTO_DEADLINE_RETIREMENT_REFERENCE_PASS mutations=4'
         git diff --exit-code
-  allocation-domain-identity-smt-proof:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      with:
-        ref: c2fd8bf06d088f2dbbcfdf5c3330657fb46b1668
-        persist-credentials: false
-        repository: atto-lang/atto-source.java
-    - name: Check the exact commit and tree
-      run: |
-        test "$(git rev-parse HEAD)" = c2fd8bf06d088f2dbbcfdf5c3330657fb46b1668
-        test "$(git rev-parse 'HEAD^{tree}')" = a4014eb8f6fb9798b357b441108f755da3dac2a4
-    - name: Verify exact source and proof then run solver
-      env:
-        EXPECTED_HEAD: "c2fd8bf06d088f2dbbcfdf5c3330657fb46b1668"
-      run: |
-        set -euo pipefail
-        test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
-        test -z "$(git status --porcelain --untracked-files=all)"
-        test "$(git hash-object formal/AllocationDomainIdentity.smt2)" = 699a1144c584b7c738e42bca0eb1201d7565233d
-        sudo apt-get update -qq
-        sudo apt-get install -y --no-install-recommends z3
-        z3 --version
-        timeout 60s z3 -smt2 formal/AllocationDomainIdentity.smt2 | tee "$RUNNER_TEMP/domain-proof.txt"
-        printf 'unsat\nunsat\nunsat\nunsat\nunsat\nsat\nsat\n' > "$RUNNER_TEMP/domain-expected.txt"
-        diff -u "$RUNNER_TEMP/domain-expected.txt" "$RUNNER_TEMP/domain-proof.txt"
-        git diff --exit-code
-  shared-actor-authority-547-reference:
+  testing-lcg-reference-reference-proof:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       with:
-        ref: c2fd8bf06d088f2dbbcfdf5c3330657fb46b1668
+        ref: f62e604a4843e4f080a72c4e03d8993bba229f37
         persist-credentials: false
         repository: atto-lang/atto-source.java
     - name: Check the exact commit and tree
       run: |
-        test "$(git rev-parse HEAD)" = c2fd8bf06d088f2dbbcfdf5c3330657fb46b1668
-        test "$(git rev-parse 'HEAD^{tree}')" = a4014eb8f6fb9798b357b441108f755da3dac2a4
-    - name: Run proposed policy reference (not implementation)
+        test "$(git rev-parse HEAD)" = f62e604a4843e4f080a72c4e03d8993bba229f37
+        test "$(git rev-parse 'HEAD^{tree}')" = a42d234029f86250c26e774064caf542146471ae
+    - name: Install solver
+      run: sudo apt-get update && sudo apt-get install -y z3
+    - name: Check exact symbolic arithmetic and negative controls
       env:
-        EXPECTED_HEAD: "c2fd8bf06d088f2dbbcfdf5c3330657fb46b1668"
+        EXPECTED_HEAD: "f62e604a4843e4f080a72c4e03d8993bba229f37"
       run: |
         set -euo pipefail
         test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
-        test "$(git hash-object formal/SharedActorAuthority547.mjs)" = 6f87873b27614fcc60a055a6ba58108d8fde7863
-        test "$(git hash-object src/main/java/dev/oreslang/runtime/CapabilityChecker.java)" = 68cc6fff23ca3c96ad4e45dfc766895699b9ec90
-        test "$(git hash-object src/main/java/dev/oreslang/runtime/OresMutex.java)" = f9a28b02f81814db6f397b305410424a4da9e676
-        test "$(node formal/SharedActorAuthority547.mjs)" = '{"cases":448,"allowed":40,"denied":408,"mutants":[20,4,4]}'
-        git diff --exit-code HEAD --
-        echo 'PROPOSED_AUTHORITY_REFERENCE_PASS; implementation_refinement=false'
+        test -z "$(git status --porcelain --untracked-files=all)"
+        git log -1 --format='SOURCE_HEAD_TREE %H %T'
+        case "$(git hash-object stdlib/testing.ores)" in
+          1cde3a197a4b441a26f4d97e238bbc23a2da1417|c4764469b0fb1c7999ed63d9976a5b94a01de5d6|330e462aeb9198cc50989d777ba4607d0dd8adac|7bda03de282ba8f0d06f4bac14076a6860e90bac) ;;
+          *) echo 'Review changed testing source assumptions'; exit 1 ;;
+        esac
+        test "$(git hash-object formal/TestingLcgSignedRemainder.smt2)" = 95b4e912d1512a72a9701a2ebdf2a8a95846d433
+        z3 --version
+        timeout 150s z3 -smt2 formal/TestingLcgSignedRemainder.smt2 | tee "$RUNNER_TEMP/lcg-proof.txt"
+        printf '%s\n' unsat unsat unsat unsat unsat unsat unsat sat sat > "$RUNNER_TEMP/lcg-expected.txt"
+        diff -u "$RUNNER_TEMP/lcg-expected.txt" "$RUNNER_TEMP/lcg-proof.txt"
+        git diff --exit-code
