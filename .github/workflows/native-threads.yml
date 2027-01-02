@@ -15,10 +15,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.llvm
-          ref: 00de7458c0563dc2a100dcc1e209681422b0942e
+          ref: fb34e986d15c85becc31a69a540789f5b4415726
           persist-credentials: false
       - name: Verify exact HEAD
-        run: test "$(git rev-parse HEAD)" = 00de7458c0563dc2a100dcc1e209681422b0942e
+        run: test "$(git rev-parse HEAD)" = fb34e986d15c85becc31a69a540789f5b4415726
       - name: Run the thread and task programs
         env:
           SANITIZE: ${{ matrix.sanitize }}
