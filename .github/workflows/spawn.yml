@@ -1,0 +1,43 @@
+name: spawn
+on: push
+permissions:
+  contents: read
+jobs:
+  spawn:
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: ['0', '1']
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.cranelift
+          ref: b77848adccf389baaa184dd88060afd1e8aa360e
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.llvm
+          ref: 24b424d409ec782b022cbe7d5e6b2e802867239b
+          path: native
+          persist-credentials: false
+      - name: With the change, then without it
+        env:
+          SANITIZE: ${{ matrix.sanitize }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = b77848adccf389baaa184dd88060afd1e8aa360e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld libsqlite3-dev
+          export CC=clang CXX=clang++ CLANG=clang
+          run() { node native/tests/$1.mjs --compiler "$PWD/target/debug/orescranelift" --emit emit-hosted-nominal-object-v1 --sanitize "$SANITIZE"; }
+          cargo build --locked --bin orescranelift
+          run general_actor_capacity_v1
+          run loop_rounds_v1
+          if [ "$SANITIZE" = 0 ]; then
+            git checkout -q HEAD~1 -- src
+            cargo build --locked --bin orescranelift
+            if run general_actor_capacity_v1; then echo "WITHOUT_THE_CHANGE passed"; else echo "WITHOUT_THE_CHANGE failed as expected"; fi
+          fi
