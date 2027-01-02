@@ -12,7 +12,8 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
         side:
-          - { name: head, sha: 0e0dd1cafd6f36ab1310b0b212f3cd55e799abce, tree: 6be0347b6bf18c0a2dac19b30e08782e7e9784e0 }
+          - { name: head, sha: c320364da9ee756b6c8dc027834775b291cecaf0, tree: 01f5bf6bc4b659817c9091d812d8e70988d497ba }
+          - { name: main, sha: 9c0a4744def97b5f503cb6018dbabdb4ad4d33ae, tree: 22d780f9424c673bd65f374b142d4799ae046133 }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,7 +45,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: atto-lang/atto-platform-conformance
-          ref: 36f94014ab41e39fc664893bec464b8ef1e6baf6
+          ref: 1a5dfcfd39acd8b4f8e1bdf789e333efec8769d8
           path: shared-cases
           persist-credentials: false
       - name: Run the shared extension cases
