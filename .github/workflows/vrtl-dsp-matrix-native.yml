@@ -1,0 +1,33 @@
+name: Exact Atto DSP LLVM differential native guests
+on: push
+permissions:
+  contents: read
+# A newer push to a branch or pull request replaces the older run. Runs on main are kept.
+concurrency:
+  group: vrtl-dsp-matrix-native-${{ contains(fromJSON('["push","pull_request"]'), github.event_name) && github.ref != 'refs/heads/main' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.llvm
+          ref: 7b141b7b6917c6c2644537bf50d4de8600d4427c
+          persist-credentials: false
+      - name: Verify exact candidate tree and fixture
+        env:
+          EXPECTED_HEAD: 7b141b7b6917c6c2644537bf50d4de8600d4427c
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test "$(git write-tree)" = "$(git rev-parse 'HEAD^{tree}')"
+          git rev-parse HEAD HEAD^{tree}
+          rustc --version
+          clang --version
+      - name: Build compiler
+        run: cargo build --locked --offline --release --bin atto-llvm
+      - name: Execute independent signed quotient boundary matrix
+        run: bash ci/test_vrtl_dsp_matrix_native.sh target/release/atto-llvm

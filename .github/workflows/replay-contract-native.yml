@@ -1,0 +1,58 @@
+name: LLVM real replay contract and ACK-order parity
+# Runs nightly, and on a change to its own files. ci.yml and llvm-conformance.yml test every change.
+on: push
+permissions:
+  contents: read
+# A newer push to a branch or pull request replaces the older run. Runs on main are kept.
+concurrency:
+  group: replay-contract-native-${{ contains(fromJSON('["push","pull_request"]'), github.event_name) && github.ref != 'refs/heads/main' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  native-replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.llvm
+          ref: 7b141b7b6917c6c2644537bf50d4de8600d4427c
+          persist-credentials: false
+      - name: Verify and execute exact proof
+        env:
+          EXPECTED_HEAD: 7b141b7b6917c6c2644537bf50d4de8600d4427c
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git log -1 --format='SOURCE_HEAD_TREE %H %T'
+          test "$(git hash-object contracts/replay_stream_v1/native-replay-stream-contract.atto)" = '49463d7af4048b98759756d7cbcca7875e6be29b'
+          test "$(git hash-object contracts/replay_stream_v1/replay_stream.atto)" = '7d8283b3adf2d6970994747e47ec668ba765bf6e'
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang llvm-dev cmake ninja-build z3 binutils file
+          actual="$(timeout 30s z3 -smt2 tests/formal/ReplayAckOrder.smt2)"
+          expected="$(printf '%s\n' unsat unsat unsat unsat unsat sat sat)"
+          test "$actual" = "$expected"
+          printf '%s\n' "$actual"
+      - name: Replay bounded terminal failure reference
+        run: |
+          set -euo pipefail
+          timeout 30 node tests/formal/TerminalFailurePropagation.mjs
+      - name: Build real LLVM compiler and IR auditor
+        run: |
+          set -euo pipefail
+          cmake -G Ninja -S . -B "$RUNNER_TEMP/replay-build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DLLVM_DIR="$(llvm-config --cmakedir)"
+          cmake --build "$RUNNER_TEMP/replay-build" --target oreslang-llvmc oreslang-no-gc-ir-audit-build --parallel 2
+          sha256sum "$RUNNER_TEMP/replay-build/oreslang-llvmc" "$RUNNER_TEMP/replay-build/oreslang-no-gc-ir-audit"
+      - name: Qualify explicit failure rejection and ordinary native control flow
+        run: bash tests/rt-fail-native-admission.sh "$RUNNER_TEMP/replay-build/oreslang-llvmc" clang
+      - name: Compile and execute native guest at O0 and O2
+        env:
+          EXPECTED_HEAD: 7b141b7b6917c6c2644537bf50d4de8600d4427c
+          ORESLANG_LLVMC: ${{ runner.temp }}/replay-build/oreslang-llvmc
+          ORES_NO_GC_IR_AUDIT: ${{ runner.temp }}/replay-build/oreslang-no-gc-ir-audit
+        run: |
+          set -euo pipefail
+          bash tests/run-replay-contract-native.sh
+          git diff --exit-code HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git log -1 --format='SOURCE_HEAD_TREE_AFTER %H %T'

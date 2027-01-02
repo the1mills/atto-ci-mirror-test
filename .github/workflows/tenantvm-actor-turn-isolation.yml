@@ -1,0 +1,61 @@
+name: TenantVM physical actor turn object authority (HOST ONLY)
+
+on: push
+permissions:
+  contents: read
+
+# A newer push to a branch or pull request replaces the older run. Runs on main are kept.
+concurrency:
+  group: tenantvm-actor-turn-isolation-${{ contains(fromJSON('["push","pull_request"]'), github.event_name) && github.ref != 'refs/heads/main' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  actor-turn-provenance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [g++, clang++]
+        mode: [optimized-ndebug, address-undefined-sanitizers]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.llvm
+          ref: 7b141b7b6917c6c2644537bf50d4de8600d4427c
+          persist-credentials: false
+          submodules: false
+      - name: Verify exact native source head
+        shell: bash
+        env:
+          EXPECTED: 7b141b7b6917c6c2644537bf50d4de8600d4427c
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+      - name: Validate exact-checkout gate against synthetic source fixture
+        if: matrix.compiler == 'g++' && matrix.mode == 'optimized-ndebug'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tests/tenantvm_actor_turn_gate_selftest.sh
+      - name: Verify original compiler and actor runtime Git object identities
+        shell: bash
+        env:
+          EXPECTED: 7b141b7b6917c6c2644537bf50d4de8600d4427c
+        run: |
+          set -euo pipefail
+          bash tests/tenantvm_unified_source_identity.sh "$EXPECTED"
+      - name: Compile and execute reviewed exact-head C++ actor turn regression
+        shell: bash
+        env:
+          CXX: ${{ matrix.compiler }}
+          MODE: ${{ matrix.mode }}
+          EXPECTED: 7b141b7b6917c6c2644537bf50d4de8600d4427c
+        run: |
+          set -euo pipefail
+          case "$MODE" in
+            optimized-ndebug) mode=optimized ;;
+            address-undefined-sanitizers) mode=asan-ubsan ;;
+            *) exit 2 ;;
+          esac
+          bash tests/tenantvm_actor_turn_exact_checkout.sh "$EXPECTED" "$CXX" "$mode"

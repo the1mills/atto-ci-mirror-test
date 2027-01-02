@@ -1,0 +1,56 @@
+name: TenantVM source .atto AOT admission (real compiler)
+
+on: push
+permissions:
+  contents: read
+
+# A newer push to a branch or pull request replaces the older run. Runs on main are kept.
+concurrency:
+  group: tenantvm-atto-source-aot-admission-${{ contains(fromJSON('["push","pull_request"]'), github.event_name) && github.ref != 'refs/heads/main' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  tenantvm-real-atto-aot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.llvm
+          ref: 7b141b7b6917c6c2644537bf50d4de8600d4427c
+          persist-credentials: false
+          submodules: false
+      - name: Exact-head source tree admission
+        shell: bash
+        env:
+          EXPECTED: 7b141b7b6917c6c2644537bf50d4de8600d4427c
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+      - name: Verify original compiler and actor runtime Git object identities
+        shell: bash
+        env:
+          EXPECTED: 7b141b7b6917c6c2644537bf50d4de8600d4427c
+        run: |
+          set -euo pipefail
+          bash tests/tenantvm_unified_source_identity.sh "$EXPECTED"
+      - name: Install compiler toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm-dev clang cmake ninja-build
+      - name: Build production LLVM source compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S . -B "$RUNNER_TEMP/tenantvm-compiler" \
+            -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+          cmake --build "$RUNNER_TEMP/tenantvm-compiler" \
+            --target oreslang-llvmc --parallel 2
+      - name: Compile real .atto source and run native O0/O2 guest plus fail-closed negatives
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tests/tenantvm_atto_source_aot_gate.sh \
+            "$RUNNER_TEMP/tenantvm-compiler/oreslang-llvmc" \
+            clang clang++ "$PWD"
+          echo "REAL_SOURCE_GUEST_EXECUTED: sha=7b141b7b6917c6c2644537bf50d4de8600d4427c"
