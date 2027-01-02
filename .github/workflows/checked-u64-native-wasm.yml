@@ -1,0 +1,32 @@
+name: Checked u64 LLVM and Wasm scalar candidate
+on: push
+permissions:
+  contents: read
+# A newer push to a branch or pull request replaces the older run. Runs on main are kept.
+concurrency:
+  group: checked-u64-native-wasm-${{ contains(fromJSON('["push","pull_request"]'), github.event_name) && github.ref != 'refs/heads/main' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  checked-guests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.llvm
+          ref: b2968ac5227e5b56b896654a3bb53c926e12700a
+          persist-credentials: false
+      - name: Require native compiler and freestanding wasm linker
+        run: |
+          clang --version
+          clang++ --version
+          wasm-ld --version
+          node --version
+      - name: Compile and execute real guests
+        run: |
+          ulimit -c 0
+          node --test tests/checked_u64_native_wasm.test.mjs
+      - name: Execute bounded quotient and cross-target arithmetic checks
+        run: |
+          ATTO_U64_DIV_SOURCE="$PWD/tools/atto_checked_u64.cpp" python3 tests/checked_u64_division.py

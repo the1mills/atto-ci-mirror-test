@@ -1,0 +1,29 @@
+name: Actor receive and native retirement host-only exact-head
+
+on: push
+permissions:
+  contents: read
+
+# A newer push to a branch or pull request replaces the older run. Runs on main are kept.
+concurrency:
+  group: actor-receive-retirement-host-v1-${{ contains(fromJSON('["push","pull_request"]'), github.event_name) && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  native-host-retirement:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # Same-repository read-only checkout only. No cross-organization
+      # secrets, private code export, synthetic results, or fallback marker.
+      - name: Checkout exact source head without persistent credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: atto-lang/atto-source.llvm
+          ref: b2968ac5227e5b56b896654a3bb53c926e12700a
+          persist-credentials: false
+      - name: Check out source revision and execute real Clang/GCC sanitizers
+        env:
+          EXPECTED_HEAD: b2968ac5227e5b56b896654a3bb53c926e12700a
+        run: |
+          bash scripts/test-native-actor-retirement-host-v1.sh

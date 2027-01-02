@@ -1,0 +1,25 @@
+name: aot-lto-preflight
+# Runs nightly, and on a change to its own files. ci.yml and llvm-conformance.yml test every change.
+on: push
+permissions:
+  contents: read
+# A newer push to a branch or pull request replaces the older run. Runs on main are kept.
+concurrency:
+  group: aot-lto-preflight-${{ contains(fromJSON('["push","pull_request"]'), github.event_name) && github.ref != 'refs/heads/main' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: atto-lang/atto-source.llvm
+          ref: b2968ac5227e5b56b896654a3bb53c926e12700a
+      - name: Run bounded standalone preflight tests (not performance benchmarks)
+        run: bash tests/test_aot_lto_driver.sh
+      - name: Install LLD
+        run: sudo apt-get update -qq && sudo apt-get install -y lld
+      - name: Run actual Clang and LLD integration with synthetic LLVM IR
+        run: bash tests/test_aot_lto_real_toolchain.sh
