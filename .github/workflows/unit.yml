@@ -10,9 +10,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.cranelift
-          ref: 7ba9032324bd412fd17304fa1674fc472ce7ba64
+          ref: 01fb195fe81119348183f729a2b0e0cf51db026c
           persist-credentials: false
       - name: Verify exact HEAD
-        run: test "$(git rev-parse HEAD)" = 7ba9032324bd412fd17304fa1674fc472ce7ba64
+        run: test "$(git rev-parse HEAD)" = 01fb195fe81119348183f729a2b0e0cf51db026c
       - name: All tests of the compiler
         run: cargo test --locked --no-fail-fast
