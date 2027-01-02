@@ -1,0 +1,33 @@
+name: Select arms guards on the Linux compilers
+on:
+  push:
+    branches: ['ci/atto-select-arms-guards-20270101']
+permissions:
+  contents: read
+jobs:
+  mini:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.mini
+          ref: 33ee7a650fd98bbf542e3d212e188a182b91a988
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 33ee7a650fd98bbf542e3d212e188a182b91a988
+          cargo build --release --locked && node tests/select_arms_v1/check-corpus.mjs bash tests/select_arms_v1/run.sh
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.rust
+          ref: 110ee1efa980e14f81e230b2e41f8ba0d74e37fe
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 110ee1efa980e14f81e230b2e41f8ba0d74e37fe
+          cargo test --locked --test select_arms_v1
