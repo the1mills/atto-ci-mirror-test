@@ -1,0 +1,53 @@
+name: carrier full suites on Java and Graal main
+on: push
+permissions:
+  contents: read
+env:
+  LAB_SHA: 5e3a49c55595275e229364cab7f113bb0c35f3ee
+  JAVA_NEW: 042fa3fa3cde21ea1722e813fd0d7e5bc3aabf5b
+  GRAAL_NEW: db0e129a6bc33f99d9894088b63192eb59ddc53c
+  JAVA_BASE: 3c5bcb45b61efef3ff473e9a6d443981b553f7e1
+  GRAAL_BASE: 89a57de15ce24fd25ce24451f47532f4c0787b77
+  JAVA_MAIN: f46e9a9fc31ea31ac47855480adf22a5be04dbaa
+  GRAAL_MAIN: fab28d4ebe78f886066bc43257700468d0835aaf
+  REVERSE: 08c96ad4511c6780134873b706a6d841a27cf6ef
+  FORWARD: b7eacc72d87a842f80bced939d06c255d7c11a38
+  PINGORA: ad6e3eafbbd0c0f8258b784a4337919144c34f9b
+  DEPLOY: c526a62418fe5d174b3a883e5290a3d2b9a66f78
+  GET: |
+    get() { git init -q "$2"; git -C "$2" fetch -q --depth 1 "https://github.com/$1.git" "$3"; git -C "$2" checkout -q --detach FETCH_HEAD; test "$(git -C "$2" rev-parse HEAD)" = "$3"; }
+    declare -A NEW=([java]=$JAVA_NEW [graal]=$GRAAL_NEW) BASE=([java]=$JAVA_BASE [graal]=$GRAAL_BASE)
+    sudo mkdir -p /w && sudo chown "$USER" /w && cd /w
+    get atto-lang/atto-platform-conformance conformance "$LAB_SHA"
+    get atto-poc/atto-reverse-proxy-demo.atto guests/reverse "$REVERSE"
+    get atto-poc/atto-forward-proxy-demo.atto guests/forward "$FORWARD"
+    get atto-poc/atto-pingora-clone.atto guests/pingora "$PINGORA"
+defaults: { run: { shell: bash } }
+jobs:
+  tests:
+    strategy: { fail-fast: false, matrix: { backend: [java, graal], part: [0, 1, 2, 3] } }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+        with: { java-version: '25', distribution: graalvm }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends z3
+      - name: Every test class of this part
+        run: |
+          eval "$GET"; get atto-lang/atto-source.${{ matrix.backend }} compiler "${NEW[${{ matrix.backend }}]}"; cd compiler
+          (cd src/test/java && find . -name '*Test.java' | sed 's|^./||' | sort | awk 'NR % 4 == ${{ matrix.part }}') > /w/part; wc -l < /w/part
+          mvn -B -ntp -Dores.runtime.carriers=native -Dsurefire.failIfNoSpecifiedTests=false -Dsurefire.includesFile=/w/part -Dmaven.test.failure.ignore=true test > /w/log 2>&1 || { tail -60 /w/log; exit 1; }
+          grep -E 'Tests run:.*[0-9]+$|BUILD' /w/log | tail -3
+          grep -lE '<(failure|error)[ >]' target/surefire-reports/TEST-*.xml | sed 's|.*/TEST-||;s|\.xml$||;s|.*\.||;s|\$.*||' | sort -u > /w/failed || true
+          echo "== failed classes"; cat /w/failed; grep -E '^\[ERROR\]' /w/log | head -60 || true
+      - name: The same classes on the unchanged code, and again on the new code
+        run: |
+          test -s /w/failed || exit 0
+          eval "$(echo "$GET" | sed '/atto-platform\|atto-poc/d')"; declare -A MAIN=([java]=$JAVA_MAIN [graal]=$GRAAL_MAIN); get atto-lang/atto-source.${{ matrix.backend }} main "${MAIN[${{ matrix.backend }}]}"
+          for v in main compiler; do (cd $v && mvn -B -ntp -Dores.runtime.carriers=native -Dsurefire.failIfNoSpecifiedTests=false "-Dtest=$(paste -sd, /w/failed)" -Dmaven.test.failure.ignore=true test > /w/log-$v 2>&1; echo "== $v"; grep -E 'Tests run:.*(FAIL|ERR)|Tests run:.*[0-9]+$|^\[ERROR\]   ' /w/log-$v | head -40 || true); done
+          for v in main compiler; do { grep -oE '^\[ERROR\] [A-Za-z0-9_.$]+ -- .*<<< (FAIL|ERR)' /w/log-$v || true; } | awk '{print $2}' | sort -u > /w/f-$v; done
+          echo "== fail on the new code only"; comm -13 /w/f-main /w/f-compiler | tee /w/only; test ! -s /w/only
+      - name: Repeat the turn and wakeup tests
+        if: ${{ matrix.part == 0 }}
+        run: |
+          cd /w/compiler; for i in $(seq 12); do mvn -o -q -B -Dores.runtime.carriers=native '-Dtest=ActorTaskFirstTurnTest,LocalityCarrierPoolTest,NioReadinessGroupTest,ActorTurnWatchdogTest' surefire:test >/w/r 2>&1 && echo "$i ok" || { echo "$i failed"; grep ERROR /w/r | head -8; bad=1; }; done; test -z "$bad"
