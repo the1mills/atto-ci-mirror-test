@@ -1,0 +1,58 @@
+name: cross
+on: push
+permissions:
+  contents: read
+jobs:
+  hot-swap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.cranelift
+          ref: 7ba9032324bd412fd17304fa1674fc472ce7ba64
+          persist-credentials: false
+      - name: Verify exact HEAD
+        run: test "$(git rev-parse HEAD)" = 7ba9032324bd412fd17304fa1674fc472ce7ba64
+      - name: atto-source.llvm
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.llvm
+          ref: 35ee7e0b97ff79cbee62311ff67018e2926cd7ff
+          path: _llvm
+          persist-credentials: false
+      - name: atto-polyglot-actors
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-polyglot-actors
+          ref: 7c4e0e1dd8e61bc1f35a63a3d0c2ddcd5c946c2f
+          path: _polyglot
+          persist-credentials: false
+      - name: Record the three commits
+        env:
+          EXPECTED_HEAD: 7ba9032324bd412fd17304fa1674fc472ce7ba64
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          for dir in . _llvm _polyglot; do echo "$dir $(git -C "$dir" rev-parse HEAD)"; done | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build both compilers
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y clang llvm-dev cmake ninja-build
+          cargo build --locked --bin orescranelift
+          cmake -G Ninja -S _llvm -B _llvm/build -DCMAKE_BUILD_TYPE=Release -DLLVM_DIR="$(llvm-config --cmakedir)"
+          cmake --build _llvm/build --target oreslang-llvmc --parallel 4
+          {
+            echo "ATTO_LLVM_ROOT=$PWD/_llvm"
+            echo "ATTOLANG_LLVMC=$PWD/_llvm/build/oreslang-llvmc"
+            echo "ATTO_CRANELIFT_ROOT=$PWD"
+            echo "ATTOC_CRANELIFT=$PWD/target/debug/orescranelift"
+            echo "CLANG=clang"
+            echo "CC=clang"
+          } >> "$GITHUB_ENV"
+      - name: Hot-swap in LLVM's host
+        run: timeout 600 scripts/test-native-actor-image-llvm-host.sh
+      - name: Hot-swap in the polyglot host
+        if: ${{ !cancelled() && env.ATTOLANG_LLVMC != '' }}
+        run: timeout 600 _polyglot/scripts/test-native-images.sh
