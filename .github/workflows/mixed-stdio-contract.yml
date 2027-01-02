@@ -1,0 +1,30 @@
+name: Mixed scalar stdio contract (MODEL_ONLY)
+on: push
+permissions:
+  contents: read
+# A newer push to a branch or pull request replaces the older run. Runs on main are kept.
+concurrency:
+  group: mixed-stdio-contract-${{ contains(fromJSON('["push","pull_request"]'), github.event_name) && github.ref != 'refs/heads/main' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.llvm
+          ref: bee89d42300afe3c16ca7bc2c9213eda1e139eb0
+          persist-credentials: false
+      - name: Check exact source and abstract bounded output proof
+        env:
+          EXPECTED_HEAD: bee89d42300afe3c16ca7bc2c9213eda1e139eb0
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          sudo apt-get update
+          sudo apt-get install -y z3
+          z3 tests/formal/mixed-stdio-length-v1.smt2 > /tmp/stdio-proof
+          printf 'unsat\nunsat\nunsat\nsat\nsat\n' > /tmp/stdio-expected
+          diff -u /tmp/stdio-expected /tmp/stdio-proof
