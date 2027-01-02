@@ -1,4 +1,4 @@
-name: Nominal compiler and scheduler
+name: nominal
 on: push
 permissions:
   contents: read
@@ -10,10 +10,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: atto-lang/atto-source.llvm
-          ref: 112ebeaf732d56e178a8b29d48f13be6ac7304f0
+          ref: 9658b7e560d6fc94e964d9627021d6066bbec412
           persist-credentials: false
       - name: Verify exact HEAD
-        run: test "$(git rev-parse HEAD)" = 112ebeaf732d56e178a8b29d48f13be6ac7304f0
+        run: test "$(git rev-parse HEAD)" = 9658b7e560d6fc94e964d9627021d6066bbec412
       - name: Check the files copied from the Cranelift compiler
         run: |
           python3 frontend/nominal_shared/tools/check_upstream_delta.py
@@ -23,33 +23,33 @@ jobs:
           rustup toolchain install 1.97.0 --profile minimal --no-self-update
           sudo apt-get update && sudo apt-get install -y clang libsqlite3-dev zlib1g-dev
       - name: Test the shared nominal frontend
-        if: ${{ !cancelled() }}
         run: cargo +1.97.0 test --locked --manifest-path frontend/nominal_shared/Cargo.toml
       - name: Build and test the nominal compiler
-        if: ${{ !cancelled() }}
         run: |
           cargo +1.97.0 build --locked --manifest-path nominal-compiler/Cargo.toml --bins
           cargo +1.97.0 test --locked --manifest-path nominal-compiler/Cargo.toml --bin atto-llvm --test nominal_inverted --test nominal_function_values --test nominal_held_calls --test nominal_arrow_borrows --test nominal_actor_sites --test shared_library_imports
       - name: Run compiled HTTP guests against resetting and stalled clients
-        if: ${{ !cancelled() }}
         run: python3 tests/native_http_client_faults.py nominal-compiler/target/debug/atto-llvm
-  scheduler:
+  record:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: atto-lang/atto-source.llvm
-          ref: 112ebeaf732d56e178a8b29d48f13be6ac7304f0
+          ref: 9658b7e560d6fc94e964d9627021d6066bbec412
           persist-credentials: false
       - name: Verify exact HEAD
-        run: test "$(git rev-parse HEAD)" = 112ebeaf732d56e178a8b29d48f13be6ac7304f0
-      - name: Scheduler test, plain and sanitized
+        run: test "$(git rev-parse HEAD)" = 9658b7e560d6fc94e964d9627021d6066bbec412
+      - name: The stack limit with glibc and musl
         run: |
           set -euo pipefail
-          for flags in "" "-fsanitize=address,undefined" "-fsanitize=thread"; do
-            clang -O1 -g $flags -I src/main/cpp tests/native_actor_panic_admission_test.c \
-              src/main/cpp/oreslang/runtime/NativeActorScheduler.c -pthread -o "$RUNNER_TEMP/scheduler"
-            timeout 120 "$RUNNER_TEMP/scheduler"
-            echo "SCHEDULER_TEST_PASS flags=[$flags]"
+          sudo apt-get update -qq && sudo apt-get install -y -qq clang musl-tools
+          files="tests/native_record_region_test.c src/main/cpp/oreslang/runtime/NativeRecordRegion.c"
+          for cc in "clang" "clang -fsanitize=address,undefined" "clang -fsanitize=thread" "musl-gcc -static"; do
+            $cc -std=c11 -O1 -g -DORESLANG_RECORD_TEST_ALLOC_FAILURE=1 -I src/main/cpp $files -pthread -o "$RUNNER_TEMP/record"
+            for stack in 1024 8192 unlimited; do
+              (ulimit -S -s $stack; "$RUNNER_TEMP/record" > /dev/null)
+              echo "RECORD_TEST_PASS cc=[$cc] stack=$stack"
+            done
           done
