@@ -1,0 +1,48 @@
+name: carrier proxies on Java and Graal main
+on: push
+permissions:
+  contents: read
+env:
+  LAB_SHA: 0c863c76a8625a7e1f6c769f6171b14cbb80f65d
+  JAVA_NEW: 042fa3fa3cde21ea1722e813fd0d7e5bc3aabf5b
+  GRAAL_NEW: db0e129a6bc33f99d9894088b63192eb59ddc53c
+  JAVA_BASE: 3c5bcb45b61efef3ff473e9a6d443981b553f7e1
+  GRAAL_BASE: 89a57de15ce24fd25ce24451f47532f4c0787b77
+  JAVA_MAIN: 042fa3fa3cde21ea1722e813fd0d7e5bc3aabf5b
+  GRAAL_MAIN: db0e129a6bc33f99d9894088b63192eb59ddc53c
+  REVERSE: d46907eaa766c9f8137c014d5edbcc13ff2fc7d1
+  FORWARD: d8e1cb568e6c1bef2a43f0462856429cc32bcc85
+  PINGORA: 78ea1446c9c4e29843b546288a445d71047bdc70
+  DEPLOY: c526a62418fe5d174b3a883e5290a3d2b9a66f78
+  GET: |
+    get() { git init -q "$2"; git -C "$2" fetch -q --depth 1 "https://github.com/$1.git" "$3"; git -C "$2" checkout -q --detach FETCH_HEAD; test "$(git -C "$2" rev-parse HEAD)" = "$3"; }
+    declare -A NEW=([java]=$JAVA_NEW [graal]=$GRAAL_NEW) BASE=([java]=$JAVA_BASE [graal]=$GRAAL_BASE)
+    sudo mkdir -p /w && sudo chown "$USER" /w && cd /w
+    get atto-lang/atto-platform-conformance conformance "$LAB_SHA"
+    get atto-poc/atto-reverse-proxy-demo.atto guests/reverse "$REVERSE"
+    get atto-poc/atto-forward-proxy-demo.atto guests/forward "$FORWARD"
+    get atto-poc/atto-pingora-clone.atto guests/pingora "$PINGORA"
+defaults: { run: { shell: bash } }
+jobs:
+  proxies:
+    strategy: { fail-fast: false, matrix: { backend: [java, graal] } }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: graalvm/setup-graalvm@27b360dbb857524eaf0b4c4cef364d38e5b4f173
+        with: { java-version: '25', distribution: graalvm }
+      - name: Build
+        run: |
+          eval "$GET"; b=${{ matrix.backend }}; get atto-lang/atto-source.$b compiler "${NEW[$b]}"; get atto-lang/atto-deploy.rs deploy "$DEPLOY"
+          (cd deploy && cargo build --release --locked -p atto-deploy) & d=$!
+          (cd conformance/tools/proxy-lab && cargo build --release --locked)
+          conformance/tools/proxy-lab/build-atto.sh $b compiler guests out/$b; wait $d
+      - name: Wire checks
+        run: |
+          cd /w/conformance/tools/proxy-lab; bad=0
+          for k in reverse:18180 forward:18190 pingora:18185; do
+            echo "===== ${{ matrix.backend }} ${k%:*}"; target/release/proxy-lab wire "${k%:*}" --proxy "127.0.0.1:${k#*:}" -- "/w/out/${{ matrix.backend }}/${k%:*}" || bad=1
+          done; exit $bad
+      - name: Replace the worker under load
+        if: ${{ !cancelled() }}
+        run: cd /w && ATTO_DEPLOY=/w/deploy/target/release/atto-deploy conformance/tools/proxy-lab/upgrade-atto.sh ${{ matrix.backend }} compiler guests out/${{ matrix.backend }}
